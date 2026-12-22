@@ -16,6 +16,7 @@ export function createCampusExplorer({
   onCheckinUnlock,
   onStateUpdate,
   onToast,
+  onRequestEnterBuilding,
 }) {
   let active = false;
   let thirdPerson = true; // Default to stylish 3rd-person campus game view (V toggles 1st-person Street View!)
@@ -42,6 +43,8 @@ export function createCampusExplorer({
   let scooterSpeed = 0;
   let scooterSteer = 0;
   let nearbyScooter = null;
+  let nearbyEntrance = null;
+  let paused = false;
 
   // Click-to-walk / click-to-ride target (Google Street View style glide)
   let clickTarget = null;
@@ -239,7 +242,28 @@ export function createCampusExplorer({
         nearbyScooter: nearbyScooter
           ? { isHijack: Boolean(nearbyScooter.rider) }
           : null,
+        nearbyEntrance,
       });
+    }
+  }
+
+  function tryEnterNearbyBuilding() {
+    if (!active || paused || !nearbyEntrance) return false;
+    // Auto-park scooter cleanly outside before stepping inside!
+    if (currentScooter) toggleRideOrHijack();
+    if (onRequestEnterBuilding) {
+      onRequestEnterBuilding(nearbyEntrance);
+      return true;
+    }
+    return false;
+  }
+
+  function setPaused(flag) {
+    paused = flag;
+    if (flag) {
+      dragging = false;
+      clickTarget = null;
+      keys.w = keys.a = keys.s = keys.d = keys.shift = false;
     }
   }
 
@@ -414,9 +438,8 @@ export function createCampusExplorer({
   }
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (!active) return;
+    if (!active || paused) return;
     if (e.button === 2) {
-      // Right-click in Street View throws a quick punch (or honks on scooter)!
       if (currentScooter) triggerHorn();
       else triggerPunch();
       return;
@@ -432,7 +455,7 @@ export function createCampusExplorer({
   });
 
   window.addEventListener('pointermove', (e) => {
-    if (!active) return;
+    if (!active || paused) return;
     if (dragging) {
       const dx = e.clientX - lastX;
       const dy = e.clientY - lastY;
@@ -454,7 +477,7 @@ export function createCampusExplorer({
   });
 
   window.addEventListener('pointerup', (e) => {
-    if (!active || !dragging) return;
+    if (!active || paused || !dragging) return;
     dragging = false;
     const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
     if (moved < 6 && e.target === canvas) {
@@ -468,7 +491,7 @@ export function createCampusExplorer({
   canvas.addEventListener(
     'wheel',
     (e) => {
-      if (!active) return;
+      if (!active || paused) return;
       e.preventDefault();
       streetFov = Math.max(32, Math.min(74, streetFov + e.deltaY * 0.028));
       camera.fov = streetFov;
@@ -477,9 +500,9 @@ export function createCampusExplorer({
     { passive: false }
   );
 
-  // Keyboard Game Controls: WASD/Arrows, Shift Sprint/Turbo, Space/J Punch, F Hijack/Mount, E Horn, V POV
+  // Keyboard Game Controls: WASD/Arrows, Shift Sprint/Turbo, Space/J Punch, F Hijack/Mount, E Enter/Horn, V POV
   window.addEventListener('keydown', (e) => {
-    if (!active) return;
+    if (!active || paused) return;
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
     const k = e.key.toLowerCase();
     if (k === 'w' || k === 'arrowup') { keys.w = true; clickTarget = null; }
@@ -489,7 +512,13 @@ export function createCampusExplorer({
     if (k === 'shift') keys.shift = true;
     if (k === 'v') setThirdPerson(!thirdPerson);
     if (k === 'f') toggleRideOrHijack();
-    if (k === 'e') triggerHorn();
+    if (k === 'e') {
+      if (!currentScooter && nearbyEntrance) {
+        tryEnterNearbyBuilding();
+      } else {
+        triggerHorn();
+      }
+    }
     if (k === 'j' || e.code === 'Space') {
       if (e.code === 'Space') e.preventDefault();
       if (currentScooter) triggerHorn();
@@ -588,17 +617,19 @@ export function createCampusExplorer({
   let uiTick = 0;
 
   function update(dt, sec) {
-    if (!active) return;
+    if (!active || paused) return;
 
     yaw += (targetYaw - yaw) * Math.min(1, dt * 14);
     pitch += (targetPitch - pitch) * Math.min(1, dt * 14);
     if (camShake > 0) camShake = Math.max(0, camShake - dt * 1.4);
 
-    // Check nearby hijackable/rideable scooters for HUD prompt
+    // Check nearby hijackable/rideable scooters & enterable building doors for HUD prompts
     const prevNearby = nearbyScooter;
+    const prevEntrance = nearbyEntrance;
     nearbyScooter = !currentScooter && sandbox ? sandbox.findNearestScooter(pos.x, pos.z, 6.8) : null;
+    nearbyEntrance = worldQuery.findNearbyEntrance ? worldQuery.findNearbyEntrance(pos.x, pos.z) : null;
     uiTick += dt;
-    if (nearbyScooter !== prevNearby || (currentScooter && uiTick > 0.12)) {
+    if (nearbyScooter !== prevNearby || nearbyEntrance !== prevEntrance || (currentScooter && uiTick > 0.12)) {
       uiTick = 0;
       notifyState();
     }
@@ -826,6 +857,8 @@ export function createCampusExplorer({
     triggerPunch,
     triggerHorn,
     toggleRideOrHijack,
+    tryEnterNearbyBuilding,
+    setPaused,
     update,
     isActive: () => active,
     isThirdPerson: () => thirdPerson,
@@ -834,5 +867,6 @@ export function createCampusExplorer({
     getYaw: () => yaw,
     getUnlockedIds: () => unlockedIds,
     spots: CHECKIN_SPOTS,
+    sfx,
   };
 }

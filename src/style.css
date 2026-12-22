@@ -1391,4 +1391,249 @@ body.hide .street-hud {
   .game-actions { right: 12px; bottom: 174px; flex-direction: column; gap: 6px; }
   .action-btn { width: 46px; height: 46px; font-size: 16px; }
   .speed-badge { left: 12px; bottom: 218px; }
+  .life-stats { top: 114px; left: 12px; width: 210px; padding: 8px 10px; }
+}
+
+/* =========================================================
+   Campus Life RPG Stats, Building Entry & 3D Interior HUD
+   ========================================================= */
+.scene-fade {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(10, 18, 34, 0.96);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+}
+.scene-fade.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+.scene-fade-text {
+  color: #f8fafc;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+  padding: 0 24px;
+}
+
+/* Compact RPG Status Card (below Check-in pill) */
+.life-stats {
+  position: fixed;
+  top: 138px;
+  left: 20px;
+  z-index: 23;
+  width: 224px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface-strong);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lstat {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+.lstat b {
+  min-width: 24px;
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.lbar {
+  flex: 1;
+  height: 7px;
+  border-radius: 99px;
+  background: rgba(100, 116, 139, 0.18);
+  overflow: hidden;
+}
+.lbar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+  transition: width 0.35s ease;
+}
+.lbar i.hunger {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+.lbar i.low {
+  background: linear-gradient(90deg, #dc2626, #f87171);
+}
+.lstat-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+  padding-top: 3px;
+  border-top: 1px solid rgba(100, 116, 139, 0.14);
+}
+.lstat-meta b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* Enter Building / Interior Facility Prompt Pill */
+.enter-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: 138px;
+  transform: translateX(-50%);
+  z-index: 30;
+  pointer-events: auto;
+  appearance: none;
+  padding: 11px 22px;
+  border-radius: 99px;
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  background: linear-gradient(135deg, #1b4b8a 0%, #3b82f6 100%);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  box-shadow: 0 10px 30px rgba(37, 99, 235, 0.44);
+  cursor: pointer;
+  white-space: nowrap;
+  animation: promptPop 1.5s ease-in-out infinite;
+}
+.enter-prompt.hidden { display: none; }
+body.interior-mode .enter-prompt {
+  bottom: 88px;
+  background: linear-gradient(135deg, #0f766e 0%, #10b981 100%);
+  box-shadow: 0 10px 30px rgba(16, 185, 129, 0.42);
+}
+
+/* Interior Mode UI Toggle */
+.interior-dock {
+  display: none;
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 26;
+  pointer-events: auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border-radius: 16px;
+  background: var(--surface-strong);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  max-width: calc(100vw - 24px);
+}
+.interior-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+body.interior-mode .street-hud { display: block; }
+body.interior-mode .interior-dock { display: flex; }
+body.interior-mode .street-dock,
+body.interior-mode .minimap-box,
+body.interior-mode .game-actions,
+body.interior-mode .ride-prompt,
+body.interior-mode .speed-badge,
+body.interior-mode .rail,
+body.interior-mode #overlay,
+body.interior-mode #bubble-overlay {
+  display: none !important;
+}
+
+/* Activity Modal (Canteen Menu & Classroom Quiz) */
+.act-card {
+  max-width: 490px;
+}
+.act-sub {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.act-body {
+  gap: 10px;
+}
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 9px;
+}
+.menu-item {
+  appearance: none;
+  text-align: left;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(100, 116, 139, 0.20);
+  background: rgba(100, 116, 139, 0.05);
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: transform 0.14s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.menu-item:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.menu-item-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.menu-item strong { font-size: 13.5px; color: var(--ink); }
+.menu-price {
+  font-size: 12px;
+  font-weight: 700;
+  color: #d97706;
+}
+.menu-item span { font-size: 11px; color: var(--muted); }
+
+.quiz-q {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+.quiz-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.quiz-opt {
+  appearance: none;
+  text-align: left;
+  padding: 10px 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(100, 116, 139, 0.22);
+  background: rgba(100, 116, 139, 0.05);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.quiz-opt:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
 }

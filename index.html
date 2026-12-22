@@ -148,6 +148,26 @@
     </div>
   </div>
 
+  <!-- Scene Transition Curtain (Outdoor <-> Interior) -->
+  <div id="scene-fade" class="scene-fade" aria-hidden="true">
+    <div id="scene-fade-text" class="scene-fade-text"></div>
+  </div>
+
+  <!-- Interactive Campus Activity Modal (Canteen Menu / Classroom Quiz) -->
+  <div id="activity-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="act-title">
+    <div class="modal-backdrop" id="act-backdrop"></div>
+    <div class="modal-card act-card">
+      <div class="modal-header">
+        <div>
+          <span id="act-sub" class="act-sub">一粟堂 · 窗口点餐</span>
+          <h2 id="act-title">选择今日美食</h2>
+        </div>
+        <button type="button" id="act-close" aria-label="关闭">×</button>
+      </div>
+      <div id="act-body" class="modal-body act-body"></div>
+    </div>
+  </div>
+
   <!-- Interactive Building / Landmark Detail Card -->
   <aside id="building-card" class="bcard hidden" aria-live="polite">
     <div class="bcard-head">
@@ -160,8 +180,8 @@
     <div id="bcard-metrics" class="bcard-metrics"></div>
     <p id="bcard-desc" class="bcard-desc"></p>
     <div class="bcard-actions">
-      <button type="button" id="bcard-street" class="bcard-btn primary">🚶 街景空降</button>
-      <button type="button" id="bcard-orbit" class="bcard-btn">环绕观赏</button>
+      <button type="button" id="bcard-enter" class="bcard-btn primary">🚪 进入室内</button>
+      <button type="button" id="bcard-street" class="bcard-btn">🚶 街景空降</button>
       <button type="button" id="bcard-overview" class="bcard-btn">全景</button>
     </div>
   </aside>
@@ -199,6 +219,27 @@
       </div>
     </div>
 
+    <!-- Top-left Campus Life RPG Status Strip (Energy, Hunger, Credits, Balance, Time) -->
+    <div id="life-stats" class="life-stats" aria-label="校园生活状态">
+      <div class="lstat" title="精力值：回宿舍睡觉可回满"><span>⚡</span><div class="lbar"><i id="bar-energy" style="width:100%"></i></div><b id="val-energy">100</b></div>
+      <div class="lstat" title="饱食度：去食堂窗口干饭回复"><span>🍜</span><div class="lbar"><i id="bar-hunger" class="hunger" style="width:88%"></i></div><b id="val-hunger">88</b></div>
+      <div class="lstat-meta">
+        <span title="已修学分：教学楼上课/图书馆自习获得">📚 <b id="val-credits">0</b> 学分</span>
+        <span title="校园一卡通余额">💳 ¥<b id="val-money">100</b></span>
+        <span title="校园时间">⏰ <b id="val-clock">09:00</b></span>
+      </div>
+    </div>
+
+    <!-- Contextual Enter Building / Interior Action Prompt -->
+    <button type="button" id="enter-prompt" class="enter-prompt hidden"></button>
+
+    <!-- Indoor Bottom Bar (shown only when inside a building interior) -->
+    <div id="interior-dock" class="interior-dock">
+      <button type="button" id="leave-interior" class="sdock-btn accent">🚪 走出建筑 (Esc)</button>
+      <span id="interior-title" class="interior-title">正在室内：逸夫教学楼</span>
+      <span class="sdock-tip hide-mobile">WASD 走动 · 拖拽环视 · 走近地面光圈按 E 互动</span>
+    </div>
+
     <!-- Contextual Hijack / Mount E-Scooter Prompt + Speedometer -->
     <button type="button" id="ride-prompt" class="ride-prompt hidden"></button>
     <div id="speed-badge" class="speed-badge hidden">
@@ -232,12 +273,12 @@
         <span id="pov-label">🧑‍🎓 第三人称角色</span>
       </button>
       <div class="sdock-sep"></div>
-      <button type="button" class="sdock-spot" data-spot="library">图书馆</button>
+      <button type="button" class="sdock-spot" data-door="dorm">🛏️ 宿舍</button>
+      <button type="button" class="sdock-spot" data-door="canteen">🍜 食堂</button>
+      <button type="button" class="sdock-spot" data-door="teaching">🏫 教学楼</button>
+      <button type="button" class="sdock-spot" data-door="library">📚 图书馆</button>
       <button type="button" class="sdock-spot" data-spot="pavilion">湖心亭</button>
-      <button type="button" class="sdock-spot" data-spot="sakura">樱花大道</button>
-      <button type="button" class="sdock-spot" data-spot="motto">校训石</button>
-      <button type="button" class="sdock-spot" data-spot="west_track">运动场</button>
-      <span class="sdock-tip hide-mobile">WASD行走 · 空格/J挥拳 · F抢车骑行 · Shift加速 · E鸣笛</span>
+      <span class="sdock-tip hide-mobile">WASD行走 · E进建筑 · 空格挥拳 · F抢车 · Shift加速</span>
     </div>
   </div>
 
@@ -310,7 +351,8 @@
             <li><span>平移地图</span><b>鼠标右键拖动 / 双指滑动</b></li>
             <li><span>缩放远近</span><b>滚轮缩放 / 双指捏合</b></li>
             <li><span>探索建筑</span><b>直接点击任意楼宇或地标标注查看详情</b></li>
-            <li><span>校园沙盒</span><b><code>WASD</code>行走 · <code>Space</code>/<code>J</code>/右键挥拳整蛊路人 · <code>F</code>抢车/上下小电驴 · <code>Shift</code>加速 · <code>E</code>鸣笛 · <code>V</code>切换视角</b></li>
+            <li><span>进出建筑</span><b>走到宿舍/教学楼/食堂/图书馆/体育馆门口按 <code>E</code> 进入 3D 室内：宿舍睡觉、教室上课、食堂窗口点餐干饭、图书馆自习！</b></li>
+            <li><span>校园沙盒</span><b><code>WASD</code>行走 · <code>Space</code>/<code>J</code>/右键挥拳整蛊路人 · <code>F</code>抢车/上下小电驴 · <code>Shift</code>加速 · <code>V</code>切换视角</b></li>
             <li><span>快捷键</span><b><code>1</code>–<code>7</code> 预设视角 · <code>G</code> 街景漫游 · <code>M</code> 音乐 · <code>L</code> 标注 · <code>H</code> 隐藏界面</b></li>
           </ul>
         </section>

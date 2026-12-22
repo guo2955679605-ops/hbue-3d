@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CAMPUS_DATA } from './campusData.js';
 import { buildCampusScene } from './scene.js';
 import { createCampusExplorer } from './explorer.js';
+import { createInteriorManager } from './interiors.js';
 
 // --- Renderer & Scene ---
 const canvas = document.getElementById('campus');
@@ -145,6 +146,14 @@ const speedBadgeEl = document.getElementById('speed-badge');
 const speedValEl = document.getElementById('speed-val');
 const btnRideEl = document.getElementById('btn-ride');
 const btnRideTxtEl = document.getElementById('btn-ride-txt');
+const enterPromptEl = document.getElementById('enter-prompt');
+const sceneFadeEl = document.getElementById('scene-fade');
+const sceneFadeTextEl = document.getElementById('scene-fade-text');
+const interiorTitleEl = document.getElementById('interior-title');
+const actModalEl = document.getElementById('activity-modal');
+const actSubEl = document.getElementById('act-sub');
+const actTitleEl = document.getElementById('act-title');
+const actBodyEl = document.getElementById('act-body');
 let toastTimer = null;
 let selectedBuildingMeta = null;
 
@@ -154,6 +163,318 @@ function showToast(text) {
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => checkinToastEl.classList.add('hidden'), 3600);
 }
+
+// --- Campus Life RPG Player Stats (Energy, Hunger, Credits, Campus Card ¥, Clock) ---
+const life = {
+  energy: 100,
+  hunger: 88,
+  credits: 0,
+  money: 100,
+  minutes: 9 * 60, // 09:00
+};
+const barEnergyEl = document.getElementById('bar-energy');
+const barHungerEl = document.getElementById('bar-hunger');
+const valEnergyEl = document.getElementById('val-energy');
+const valHungerEl = document.getElementById('val-hunger');
+const valCreditsEl = document.getElementById('val-credits');
+const valMoneyEl = document.getElementById('val-money');
+const valClockEl = document.getElementById('val-clock');
+
+function renderLifeStats() {
+  life.energy = Math.max(0, Math.min(100, Math.round(life.energy)));
+  life.hunger = Math.max(0, Math.min(100, Math.round(life.hunger)));
+  barEnergyEl.style.width = `${life.energy}%`;
+  barEnergyEl.classList.toggle('low', life.energy < 25);
+  valEnergyEl.textContent = String(life.energy);
+
+  barHungerEl.style.width = `${life.hunger}%`;
+  barHungerEl.classList.toggle('low', life.hunger < 25);
+  valHungerEl.textContent = String(life.hunger);
+
+  valCreditsEl.textContent = String(life.credits);
+  valMoneyEl.textContent = String(life.money);
+  const totalMin = ((life.minutes % 1440) + 1440) % 1440;
+  const hh = String(Math.floor(totalMin / 60)).padStart(2, '0');
+  const mm = String(totalMin % 60).padStart(2, '0');
+  valClockEl.textContent = `${hh}:${mm}`;
+}
+renderLifeStats();
+
+function advanceTime(deltaMins) {
+  life.minutes = (life.minutes + deltaMins) % 1440;
+  renderLifeStats();
+}
+
+function transitionCurtain(text, onMid) {
+  sceneFadeTextEl.textContent = text;
+  sceneFadeEl.classList.add('show');
+  setTimeout(() => {
+    if (onMid) onMid();
+    setTimeout(() => sceneFadeEl.classList.remove('show'), 220);
+  }, 300);
+}
+
+// --- Canteen Food Menus & Classroom Economics Quiz Bank ---
+const CANTEEN_MENUS = [
+  {
+    win: '1号 武汉热干面 · 早点窗',
+    items: [
+      { name: '招牌芝麻热干面', price: 6, hunger: 32, energy: 10, desc: '香气浓郁，经院早八灵魂标配！' },
+      { name: '三鲜豆皮 + 米酒蛋酒', price: 8, hunger: 38, energy: 14, desc: '武汉地道风味，暖胃又顶饱' },
+      { name: '重油烧麦拼小笼包', price: 9, hunger: 42, energy: 12, desc: '黑胡椒糯米香，一口满足' },
+      { name: '牛肉宽粉（加卤蛋）', price: 13, hunger: 52, energy: 18, desc: '阿姨手不抖，牛肉满满一大勺！' },
+    ],
+  },
+  {
+    win: '2号 楚菜小炒 · 木桶饭窗',
+    items: [
+      { name: '湖北排骨莲藕汤套餐', price: 15, hunger: 58, energy: 24, desc: '粉糯藕块慢炖鲜汤，家的味道' },
+      { name: '一粟堂秘制红烧肉饭', price: 14, hunger: 55, energy: 22, desc: '肥而不腻，汤汁拌饭绝配' },
+      { name: '青椒土豆丝盖浇饭', price: 10, hunger: 45, energy: 14, desc: '平价国民神菜，清爽下饭' },
+      { name: '干锅千叶豆腐套餐', price: 13, hunger: 50, energy: 18, desc: '焦香入味，米饭免费加！' },
+    ],
+  },
+  {
+    win: '3号 麻辣香锅 · 川渝风味窗',
+    items: [
+      { name: '招牌自选麻辣香锅', price: 18, hunger: 68, energy: 25, desc: '肥牛虾饺藕片爆炒，香飘整层楼！' },
+      { name: '重庆豌杂小面', price: 11, hunger: 46, energy: 15, desc: '软糯豌豆配浓香肉臊，微辣过瘾' },
+      { name: '藤椒鸡排铁板饭', price: 15, hunger: 58, energy: 20, desc: '滋滋冒油，酥脆鲜香' },
+      { name: '番茄肥牛米线', price: 14, hunger: 52, energy: 18, desc: '酸甜鲜美，不吃辣同学首选' },
+    ],
+  },
+  {
+    win: '4号 鲜果茶饮 · 轻食窗',
+    items: [
+      { name: '冰镇杨枝甘露', price: 9, hunger: 25, energy: 22, desc: '芒果西柚清甜解腻，提神醒脑' },
+      { name: '烤鸡胸牛油果能量碗', price: 14, hunger: 48, energy: 24, desc: '低脂高蛋白，健身减脂优选' },
+      { name: '珍珠烤奶（去冰半糖）', price: 8, hunger: 22, energy: 18, desc: '快乐水回血，上课不犯困' },
+      { name: '鲜果三明治 + 拿铁', price: 12, hunger: 36, energy: 28, desc: '精力值大幅拉满，自习神器！' },
+    ],
+  },
+];
+
+const CLASS_QUIZZES = [
+  {
+    q: '湖北经济学院的八字校训是？',
+    opts: ['厚德、博学、经世、济民', '自强、弘毅、求是、拓新', '明德、厚学、沉毅、笃行', '博学、审问、慎思、明辨'],
+    ans: 0,
+  },
+  {
+    q: '湖北经济学院藏龙岛校区正中央、环绕图书馆的核心景观湖叫什么？',
+    opts: ['汤逊湖', '藏龙湖', '南湖', '东湖'],
+    ans: 1,
+  },
+  {
+    q: '宏观经济学中，衡量一个国家或地区在一定时期内生产的所有最终产品和劳务市场价值的指标是？',
+    opts: ['CPI（居民消费价格指数）', 'GDP（国内生产总值）', '恩格尔系数', '基尼系数'],
+    ans: 1,
+  },
+  {
+    q: '会计学最经典的基本恒等式是？',
+    opts: ['收入 = 费用 + 成本', '资产 = 负债 + 所有者权益', '利润 = 资产 - 负债', '现金 = 利润 + 折旧'],
+    ans: 1,
+  },
+  {
+    q: '当央行在公开市场买入政府债券以刺激经济增长时，这属于哪种政策？',
+    opts: ['紧缩性财政政策', '扩张性货币政策', '紧缩性货币政策', '关税贸易政策'],
+    ans: 1,
+  },
+];
+
+function closeActivityModal() {
+  actModalEl.classList.add('hidden');
+}
+document.getElementById('act-close').addEventListener('click', closeActivityModal);
+document.getElementById('act-backdrop').addEventListener('click', closeActivityModal);
+
+function openCanteenOrderModal(winIdx, buildingName) {
+  const menu = CANTEEN_MENUS[winIdx % CANTEEN_MENUS.length];
+  actSubEl.textContent = `${buildingName} · ${menu.win}（校园卡余额 ¥${life.money}）`;
+  actTitleEl.textContent = '窗口刷卡点餐';
+  actBodyEl.innerHTML = `<div class="menu-grid"></div>`;
+  const grid = actBodyEl.querySelector('.menu-grid');
+  for (const item of menu.items) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'menu-item';
+    btn.innerHTML = `
+      <div class="menu-item-top"><strong>${item.name}</strong><span class="menu-price">¥${item.price}</span></div>
+      <span>${item.desc}</span>
+      <span>🍜 饱食 +${item.hunger} · ⚡ 精力 +${item.energy}</span>
+    `;
+    btn.addEventListener('click', () => {
+      if (life.money < item.price) {
+        showToast('💳 校园卡余额不足啦！快去教学楼上课或行政楼领奖学金补贴吧！');
+        return;
+      }
+      life.money -= item.price;
+      life.hunger = Math.min(100, life.hunger + item.hunger);
+      life.energy = Math.min(100, life.energy + item.energy);
+      advanceTime(30);
+      explorer.sfx.playChime();
+      closeActivityModal();
+      showToast(`🍜 阿姨递来「${item.name}」：“多给你盛一勺！”（饱食 ${life.hunger} · 余额 ¥${life.money}）`);
+    });
+    grid.appendChild(btn);
+  }
+  actModalEl.classList.remove('hidden');
+}
+
+function openClassroomQuizModal(buildingName) {
+  if (life.energy < 12) {
+    showToast('😴 太困了听不进去课啦！先回宿舍楼睡一觉恢复精力吧！');
+    return;
+  }
+  const quiz = CLASS_QUIZZES[Math.floor(Math.random() * CLASS_QUIZZES.length)];
+  actSubEl.textContent = `${buildingName} · 课堂随堂提问`;
+  actTitleEl.textContent = '教授点了你的名字回答问题！';
+  actBodyEl.innerHTML = `<p class="quiz-q">${quiz.q}</p><div class="quiz-opts"></div>`;
+  const optsWrap = actBodyEl.querySelector('.quiz-opts');
+  quiz.opts.forEach((txt, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'quiz-opt';
+    btn.textContent = `${['A', 'B', 'C', 'D'][idx]}. ${txt}`;
+    btn.addEventListener('click', () => {
+      const correct = idx === quiz.ans;
+      life.energy = Math.max(0, life.energy - 16);
+      life.hunger = Math.max(0, life.hunger - 12);
+      life.credits += correct ? 3 : 2;
+      life.money += correct ? 20 : 10;
+      advanceTime(90);
+      explorer.sfx.playChime();
+      closeActivityModal();
+      showToast(
+        correct
+          ? `🎉 回答完全正确！教授点赞：学分 +3 · 奖学金 +¥20（当前 ${life.credits} 学分）`
+          : `📖 认真听完一节课！正确答案是「${quiz.opts[quiz.ans]}」，学分 +2 · 补助 +¥10`
+      );
+    });
+    optsWrap.appendChild(btn);
+  });
+  actModalEl.classList.remove('hidden');
+}
+
+// --- Standalone 3D Interior Scene Manager (Dorm / Classroom / Canteen / Library / Gym / Admin) ---
+const interior = createInteriorManager({
+  canvas,
+  onPromptChange(prompt) {
+    if (!interior.isActive()) return;
+    if (prompt) {
+      enterPromptEl.textContent = prompt.label;
+      enterPromptEl.classList.remove('hidden');
+    } else {
+      enterPromptEl.classList.add('hidden');
+    }
+  },
+  onTriggerAction(prompt, bInfo) {
+    const bName = bInfo?.name || '校园大楼';
+    if (prompt.action === 'dorm_sleep') {
+      transitionCurtain('😴 在寝室美美睡了一觉，精力恢复满格...', () => {
+        life.energy = 100;
+        life.hunger = Math.max(20, life.hunger - 12);
+        life.minutes = 8 * 60; // Wake up refreshed at 08:00 next morning!
+        renderLifeStats();
+        // Also switch campus lighting back to crisp morning daylight!
+        document.querySelectorAll('.light-modes .tool-btn').forEach((b) => b.classList.toggle('active', b.dataset.light === '0'));
+        setLightMode(0);
+      });
+      explorer.sfx.playChime();
+      showToast('☀️ 早上好！精力已恢复 100%，元气满满开启新一天！');
+    } else if (prompt.action === 'dorm_study') {
+      if (life.energy < 10) {
+        showToast('😴 精力不足，快爬上床休息一会儿吧！');
+        return;
+      }
+      life.energy -= 10;
+      life.hunger -= 6;
+      life.credits += 1;
+      advanceTime(45);
+      explorer.sfx.playChime();
+      showToast(`💻 在寝室用电脑完成专业复习！学分 +1（共 ${life.credits} 学分）`);
+    } else if (prompt.action === 'attend_class') {
+      openClassroomQuizModal(bName);
+    } else if (prompt.action === 'ask_prof') {
+      life.energy = Math.max(0, life.energy - 8);
+      life.credits += 1;
+      advanceTime(25);
+      explorer.sfx.playChime();
+      showToast(`👨‍🏫 教授耐心解答了你的经管问题！收获满满，学分 +1`);
+    } else if (prompt.action === 'canteen_order') {
+      openCanteenOrderModal(prompt.windowIndex || 0, bName);
+    } else if (prompt.action === 'lib_study') {
+      if (life.energy < 14) {
+        showToast('😴 有点犯困啦，先回宿舍休息或去食堂喝杯咖啡再来吧！');
+        return;
+      }
+      life.energy -= 14;
+      life.hunger -= 10;
+      life.credits += 3;
+      life.money += 10;
+      advanceTime(90);
+      explorer.sfx.playChime();
+      showToast(`📚 在藏龙阅览大厅专注自习 1.5 小时！学分 +3 · 励志奖学金 +¥10`);
+    } else if (prompt.action === 'lib_book') {
+      life.credits += 1;
+      advanceTime(20);
+      explorer.sfx.playChime();
+      showToast('📖 翻阅了馆藏《国富论》与金融经典，学分 +1！');
+    } else if (prompt.action === 'gym_play') {
+      if (life.energy < 18) {
+        showToast('🥵 体力不够打全场了，去宿舍睡一觉或食堂吃顿好的吧！');
+        return;
+      }
+      life.energy -= 18;
+      life.hunger -= 18;
+      life.credits += 2;
+      advanceTime(60);
+      explorer.sfx.playChime();
+      showToast('🏀 在室内体育馆酣畅打了一场篮球赛！体育学分 +2，好爽！');
+    } else if (prompt.action === 'admin_stipend') {
+      life.money += 50;
+      advanceTime(20);
+      explorer.sfx.playChime();
+      showToast(`🏅 已领取经院勤工助学与奖学金补贴 +¥50！（一卡通余额 ¥${life.money}）`);
+    }
+  },
+  onExit(bInfo) {
+    closeActivityModal();
+    explorer.setPaused(false);
+    showToast(`🌤️ 已走出 ${bInfo?.name || '校园建筑'}，回到藏龙岛校园`);
+  },
+});
+
+function enterBuildingWithFade(bInfo) {
+  const roomNames = {
+    dorm: '温馨 408 寝室',
+    teaching: '302 阶梯多媒体教室',
+    canteen: '校园美食广场窗口',
+    library: '藏龙阅览大厅',
+    stadium: '室内灯光篮球馆',
+    admin: '师生服务与校史大厅',
+    landmark: '校史与学生活动大厅',
+  };
+  const label = roomNames[bInfo.cat] || '建筑室内';
+  transitionCurtain(`${bInfo.icon || '🚪'} 正在进入 · ${bInfo.name}（${label}）`, () => {
+    if (!explorer.isActive()) {
+      explorer.enter(bInfo.x, bInfo.z, bInfo.cx, bInfo.cz);
+    }
+    explorer.setPaused(true);
+    interiorTitleEl.textContent = `${bInfo.icon || '🏛️'} ${bInfo.name} · ${label}`;
+    interior.enterBuilding(bInfo);
+  });
+}
+
+function exitBuildingWithFade() {
+  if (!interior.isActive()) return;
+  closeActivityModal();
+  transitionCurtain('🌤️ 正在返回藏龙岛校园室外...', () => {
+    interior.leave();
+  });
+}
+
+document.getElementById('leave-interior').addEventListener('click', exitBuildingWithFade);
 
 const explorer = createCampusExplorer({
   scene,
@@ -165,6 +486,9 @@ const explorer = createCampusExplorer({
   sandbox,
   setStreetViewMode,
   onToast: showToast,
+  onRequestEnterBuilding(entry) {
+    enterBuildingWithFade(entry);
+  },
   onModeChange(isStreet) {
     if (isStreet) {
       anim = null;
@@ -174,8 +498,8 @@ const explorer = createCampusExplorer({
     } else {
       checkinDrawerEl.classList.add('hidden');
       ridePromptEl.classList.add('hidden');
+      enterPromptEl.classList.add('hidden');
       speedBadgeEl.classList.add('hidden');
-      // Smoothly pull back to aerial view
       const p = PRESETS[0];
       camera.position.set(...p.pos);
       controls.target.set(...p.target);
@@ -185,15 +509,23 @@ const explorer = createCampusExplorer({
   },
   onCheckinUnlock(spot, doneCount, total) {
     renderCheckinList();
+    life.money += 15;
+    renderLifeStats();
     if (doneCount >= total) {
-      showToast(`🎓 恭喜集齐全部 ${total} 处藏龙岛校园打卡点！`);
+      showToast(`🎓 恭喜集齐全部 ${total} 处打卡点！奖励校园卡 +¥15`);
     } else {
-      showToast(`✨ 打卡成功：${spot.name}（${doneCount} / ${total}）`);
+      showToast(`✨ 打卡成功：${spot.name}（${doneCount} / ${total}）· 奖励 ¥15`);
     }
   },
-  onStateUpdate({ active: isAct, thirdPerson, riding, speedKmh, nearbyScooter }) {
+  onStateUpdate({ active: isAct, thirdPerson, riding, speedKmh, nearbyScooter, nearbyEntrance }) {
     povLabelEl.textContent = thirdPerson ? '🧑‍🎓 第三人称角色' : '👁️ 第一人称街景';
-    if (!isAct) return;
+    if (!isAct || interior.isActive()) return;
+    if (nearbyEntrance) {
+      enterPromptEl.textContent = `${nearbyEntrance.icon} 按 E 进入 ${nearbyEntrance.name}（${nearbyEntrance.verb}）`;
+      enterPromptEl.classList.remove('hidden');
+    } else {
+      enterPromptEl.classList.add('hidden');
+    }
     if (riding) {
       speedBadgeEl.classList.remove('hidden');
       speedValEl.textContent = String(speedKmh || 0);
@@ -219,11 +551,18 @@ const explorer = createCampusExplorer({
   },
 });
 
-// Wire action buttons (Punch, Hijack/Ride, Horn)
+// Wire action buttons (Punch, Hijack/Ride, Horn, Enter Building / Interior Action)
 document.getElementById('btn-punch').addEventListener('click', () => explorer.triggerPunch());
 btnRideEl.addEventListener('click', () => explorer.toggleRideOrHijack());
 ridePromptEl.addEventListener('click', () => explorer.toggleRideOrHijack());
 document.getElementById('btn-horn').addEventListener('click', () => explorer.triggerHorn());
+enterPromptEl.addEventListener('click', () => {
+  if (interior.isActive()) {
+    interior.triggerCurrentAction();
+  } else {
+    explorer.tryEnterNearbyBuilding();
+  }
+});
 
 function renderCheckinList() {
   const unlocked = explorer.getUnlockedIds();
@@ -265,21 +604,37 @@ document.getElementById('checkin-close').addEventListener('click', () => {
 });
 document.querySelectorAll('.sdock-spot').forEach((btn) => {
   btn.addEventListener('click', () => {
+    if (btn.dataset.door) {
+      // Teleport right outside an iconic Dorm / Canteen / Teaching Hall / Library entrance door!
+      const cat = btn.dataset.door;
+      const preferred = { dorm: '桔', canteen: '一粟堂', teaching: '逸夫教学楼', library: '图书馆' }[cat];
+      const list = worldQuery.buildingEntrances || [];
+      const hit =
+        list.find((e) => e.cat === cat && preferred && e.name.includes(preferred)) ||
+        list.find((e) => e.cat === cat);
+      if (hit) {
+        explorer.teleportTo(hit.x, hit.z, hit.cx, hit.cz);
+        showToast(`${hit.icon} 已抵达 ${hit.name} 门口，按 E 进入室内！`);
+      }
+      return;
+    }
     const sp = explorer.spots.find((s) => s.id === btn.dataset.spot);
     if (sp) explorer.teleportTo(sp.x, sp.z, sp.lookX, sp.lookZ);
   });
 });
 
-// Virtual D-Pad mouse & touch bindings
+// Virtual D-Pad mouse & touch bindings (works seamlessly both Outdoors and inside 3D Interiors!)
 document.querySelectorAll('.dpad-btn').forEach((btn) => {
   const k = btn.dataset.key;
   const down = (e) => {
     e.preventDefault();
     btn.classList.add('pressed');
-    explorer.setVirtualKey(k, true);
+    if (interior.isActive()) interior.setVirtualKey(k, true);
+    else explorer.setVirtualKey(k, true);
   };
   const up = () => {
     btn.classList.remove('pressed');
+    interior.setVirtualKey(k, false);
     explorer.setVirtualKey(k, false);
   };
   btn.addEventListener('pointerdown', down);
@@ -308,6 +663,20 @@ function closeBuildingCard() {
   highlightBuilding(null);
 }
 
+document.getElementById('bcard-enter').addEventListener('click', () => {
+  if (selectedBuildingMeta) {
+    const en = (worldQuery.buildingEntrances || []).find((e) => e.name === selectedBuildingMeta.name) || {
+      name: selectedBuildingMeta.name,
+      cat: selectedBuildingMeta.cat,
+      icon: '🏛️',
+      x: selectedBuildingMeta.cx,
+      z: selectedBuildingMeta.cz,
+      cx: selectedBuildingMeta.cx,
+      cz: selectedBuildingMeta.cz,
+    };
+    enterBuildingWithFade(en);
+  }
+});
 document.getElementById('bcard-street').addEventListener('click', () => {
   if (selectedBuildingMeta) {
     explorer.enter(selectedBuildingMeta.cx, selectedBuildingMeta.cz, selectedBuildingMeta.cx, selectedBuildingMeta.cz);
@@ -315,12 +684,7 @@ document.getElementById('bcard-street').addEventListener('click', () => {
     explorer.enter();
   }
 });
-
 document.getElementById('bcard-close').addEventListener('click', closeBuildingCard);
-document.getElementById('bcard-orbit').addEventListener('click', () => {
-  controls.autoRotate = true;
-  spinBtn.classList.add('active');
-});
 document.getElementById('bcard-overview').addEventListener('click', () => {
   closeBuildingCard();
   selectPreset(0);
@@ -770,7 +1134,11 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'h' || e.key === 'H') {
     document.body.classList.toggle('hide');
   } else if (e.key === 'Escape') {
-    if (!checkinDrawerEl.classList.contains('hidden')) {
+    if (!actModalEl.classList.contains('hidden')) {
+      closeActivityModal();
+    } else if (interior.isActive()) {
+      exitBuildingWithFade();
+    } else if (!checkinDrawerEl.classList.contains('hidden')) {
       checkinDrawerEl.classList.add('hidden');
     } else if (!infoModal.classList.contains('hidden')) {
       infoModal.classList.add('hidden');
@@ -797,6 +1165,12 @@ function animate(now) {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, lastLoopTime ? (now - lastLoopTime) * 0.001 : 0.016);
   lastLoopTime = now;
+
+  // Standalone Interior Rendering (Zero outdoor overhead = buttery 60 FPS inside every building!)
+  if (interior.isActive()) {
+    interior.updateAndRender(renderer, dt, now * 0.001);
+    return;
+  }
 
   if (explorer.isActive()) {
     explorer.update(dt, now * 0.001);

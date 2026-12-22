@@ -1317,10 +1317,112 @@ export function buildCampusScene(scene, renderer) {
   // --- 12d. 96 Articulated Campus Pedestrians & 28 Rideable/Hijackable E-Scooters ---
   const sandbox = buildSandboxPopulation(scene, { roads, worldQuery, nightGlowList });
 
+  // --- 12e. Enterable Building Portals (Doors to 3D Dorm / Classroom / Canteen / Library / Gym / Hall) ---
+  const enterableCats = {
+    dorm: { verb: '回寝室休息', icon: '🛏️', color: 0x38bdf8 },
+    teaching: { verb: '进教室上课', icon: '🏫', color: 0x6366f1 },
+    canteen: { verb: '去窗口干饭', icon: '🍜', color: 0xf59e0b },
+    library: { verb: '进馆自习', icon: '📚', color: 0x2563eb },
+    stadium: { verb: '室内打篮球', icon: '🏀', color: 0xf97316 },
+    admin: { verb: '校史与奖学金', icon: '🏛️', color: 0xec4899 },
+    landmark: { verb: '参观活动大厅', icon: '🎭', color: 0x8b5cf6 },
+  };
+  const buildingEntrances = [];
+  const portalGroup = new THREE.Group();
+  const portalRingGeo = new THREE.RingGeometry(1.5, 2.05, 24);
+  portalRingGeo.rotateX(-Math.PI / 2);
+  const portalDiscGeo = new THREE.CircleGeometry(1.45, 24);
+  portalDiscGeo.rotateX(-Math.PI / 2);
+
+  for (const b of buildings) {
+    const cfg = enterableCats[b.c];
+    if (!cfg || b.p.length < 3) continue;
+    const bb = getBBox(b.p);
+    // Find longest edge midpoint and step slightly outside the building footprint onto safe ground
+    let bestIdx = 0, bestLen = 0;
+    for (let i = 0; i < b.p.length; i++) {
+      const p1 = b.p[i];
+      const p2 = b.p[(i + 1) % b.p.length];
+      const l = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+      if (l > bestLen) { bestLen = l; bestIdx = i; }
+    }
+    const p1 = b.p[bestIdx];
+    const p2 = b.p[(bestIdx + 1) % b.p.length];
+    const dx = p2[0] - p1[0];
+    const dz = p2[1] - p1[1];
+    const len = Math.hypot(dx, dz) || 1;
+    const mx = (p1[0] + p2[0]) * 0.5;
+    const mz = (p1[1] + p2[1]) * 0.5;
+    const nx = -dz / len;
+    const nz = dx / len;
+    // Choose outward normal away from building centroid
+    const sign = (mx + nx * 3 - bb.cx) ** 2 + (mz + nz * 3 - bb.cz) ** 2 > (mx - nx * 3 - bb.cx) ** 2 + (mz - nz * 3 - bb.cz) ** 2 ? 1 : -1;
+    let ex = mx + nx * sign * 4.2;
+    let ez = mz + nz * sign * 4.2;
+    if (!canStandAt(ex, ez)) {
+      const safe = findNearestSafeSpot(mx + nx * sign * 6.5, mz + nz * sign * 6.5);
+      ex = safe.x;
+      ez = safe.z;
+    }
+
+    const displayName = b.n || (b.c === 'dorm' ? '学生宿舍楼' : b.c === 'teaching' ? '教学楼' : b.c === 'canteen' ? '学生食堂' : '校园大楼');
+    const entry = {
+      name: displayName,
+      cat: b.c,
+      verb: cfg.verb,
+      icon: cfg.icon,
+      x: ex,
+      z: ez,
+      cx: bb.cx,
+      cz: bb.cz,
+      bb,
+    };
+    buildingEntrances.push(entry);
+
+    // Subtle glowing entrance portal disc on ground outside door (visible in Street View)
+    const pg = new THREE.Group();
+    const ring = new THREE.Mesh(
+      portalRingGeo,
+      new THREE.MeshBasicMaterial({ color: cfg.color, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
+    );
+    const disc = new THREE.Mesh(
+      portalDiscGeo,
+      new THREE.MeshBasicMaterial({ color: cfg.color, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
+    );
+    pg.add(ring, disc);
+    pg.position.set(ex, getGroundY(ex, ez) + 0.08, ez);
+    portalGroup.add(pg);
+  }
+  portalGroup.visible = false;
+  scene.add(portalGroup);
+
+  function findNearbyEntrance(px, pz) {
+    let best = null;
+    let bestD = Infinity;
+    for (const en of buildingEntrances) {
+      // Allow entering either near the glowing door portal (12m) OR right next to the building wall (5.5m)
+      const dPortal = Math.hypot(px - en.x, pz - en.z);
+      const dxBox = Math.max(en.bb.minX - px, 0, px - en.bb.maxX);
+      const dzBox = Math.max(en.bb.minZ - pz, 0, pz - en.bb.maxZ);
+      const dWall = Math.hypot(dxBox, dzBox);
+      const eff = Math.min(dPortal, dWall + 4.5);
+      if (dPortal <= 12.0 || dWall <= 5.5) {
+        if (eff < bestD) {
+          bestD = eff;
+          best = en;
+        }
+      }
+    }
+    return best;
+  }
+  worldQuery.findNearbyEntrance = findNearbyEntrance;
+  worldQuery.buildingEntrances = buildingEntrances;
+
   function setStreetViewMode(active) {
     isStreetView = active;
     setSkyMode(currentMode, active);
     checkins.setBeaconsVisible(active);
+    portalGroup.visible = active;
     // Slightly gentler fog at ground eye level so campus stays crisp and inviting
     if (active) {
       scene.fog.density = currentMode === 2 ? 0.00055 : 0.00042;
