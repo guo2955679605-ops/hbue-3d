@@ -6,6 +6,8 @@ import { createCampusExplorer } from './explorer.js';
 import { createInteriorManager } from './interiors.js';
 import { createGameplaySystems, OUTFITS } from './gameplay.js';
 import { createWeatherAndFireworks } from './weather.js';
+import { createCampusExtras } from './extras.js';
+import { createCampusRadio } from './radio.js';
 
 // --- Renderer & Scene ---
 const canvas = document.getElementById('campus');
@@ -173,7 +175,8 @@ const life = {
   credits: 0,
   money: 100,
   minutes: 9 * 60, // 09:00
-  milkTeas: 1,     // Start with 1 complimentary 杨枝甘露 milk tea to invite a classmate!
+  milkTeas: 1,     // 1 complimentary 杨枝甘露 milk tea
+  fishStrips: 2,   // 2 complimentary 鲜虾猫条 for celebrity campus cats!
   turboBought: false,
   ownedOutfits: new Set(['classic']),
   currentOutfit: 'classic',
@@ -455,6 +458,56 @@ function openWardrobeModal() {
   });
   grid.appendChild(teaBtn);
 
+  // Bonus item 3: Fish Strips for Celebrity Campus Cats
+  const catBtn = document.createElement('button');
+  catBtn.type = 'button';
+  catBtn.className = 'menu-item';
+  catBtn.innerHTML = `
+    <div class="menu-item-top">
+      <strong>🐟 鲜虾猫条（3根）</strong>
+      <span class="menu-price">¥5</span>
+    </div>
+    <span>现有 ${life.fishStrips} 根 · 靠近校园流浪猫按 C 喂猫，领养坐小电驴前车筐！</span>
+  `;
+  catBtn.addEventListener('click', () => {
+    if (life.money < 5) { showToast('💳 余额不足 ¥5！'); return; }
+    life.money -= 5;
+    life.fishStrips += 3;
+    renderLifeStats();
+    explorer.sfx.playChime();
+    openWardrobeModal();
+    showToast(`🐟 买到 3 根鲜虾猫条！快去图书馆/一粟堂/樱花大道喂校猫吧！`);
+  });
+  grid.appendChild(catBtn);
+
+  // Bonus item 4: Early Unlock Futuristic Flying Hoverboard
+  const hovUnlocked = explorer.isHoverUnlocked();
+  const hovBtn = document.createElement('button');
+  hovBtn.type = 'button';
+  hovBtn.className = 'menu-item';
+  hovBtn.innerHTML = `
+    <div class="menu-item-top">
+      <strong>🛸 未来悬浮滑板（低空飞行）</strong>
+      <span class="outfit-chip ${hovUnlocked ? 'wearing' : ''}">${hovUnlocked ? '已解锁(按B)' : '¥120 / 寻宝免费'}</span>
+    </div>
+    <span>集齐 5 件隐藏宝物免费得，或直接解锁！按 B 低空飞跃藏龙湖！</span>
+  `;
+  hovBtn.addEventListener('click', () => {
+    if (hovUnlocked) {
+      closeActivityModal();
+      explorer.toggleHoverboard();
+      return;
+    }
+    if (life.money < 120) { showToast('💳 余额不足 ¥120，或者去寻齐 5 件校园宝物免费解锁！'); return; }
+    life.money -= 120;
+    explorer.setHoverUnlocked(true);
+    renderLifeStats();
+    explorer.sfx.playChime();
+    openWardrobeModal();
+    showToast('🛸 已解锁未来悬浮滑板！按 B 键立即在藏龙岛低空起飞！');
+  });
+  grid.appendChild(hovBtn);
+
   actModalEl.classList.remove('hidden');
 }
 
@@ -655,6 +708,179 @@ function openAchievementsModal() {
 }
 document.getElementById('btn-achieve').addEventListener('click', openAchievementsModal);
 
+// --- Campus Extras: 7 Cats, 2 Angry Geese, Cloud Wish Lantern Wall, 400m Race & 5 Treasures ---
+const radioTickerEl = document.getElementById('radio-ticker');
+const raceBannerEl = document.getElementById('race-banner');
+const raceStatusEl = document.getElementById('race-status');
+const raceStatEl = document.getElementById('race-stat');
+const catPromptEl = document.getElementById('cat-prompt');
+let tickerTimer = null;
+
+function showBroadcast(msg) {
+  radioTickerEl.textContent = `📻 藏龙岛广播站：${msg}`;
+  radioTickerEl.classList.remove('hidden');
+  if (tickerTimer) clearTimeout(tickerTimer);
+  tickerTimer = setTimeout(() => radioTickerEl.classList.add('hidden'), 6000);
+}
+
+const BROADCAST_LINES = [
+  '各位同学，一粟堂二楼排骨藕汤与热干面刚出锅，请抓紧前往干饭！',
+  '温馨提示：藏龙湖畔两只大白鹅脾气火爆，请勿轻易挥拳挑衅~',
+  '图书馆前的“大胖橘”正在晒太阳，带根猫条它就会坐你车筐兜风！',
+  '提醒骑小电驴在明辨楼前漂移的同学注意减速，保卫处巡逻队已出动！',
+  '藏龙湖现已开放云端许愿河灯，欢迎全校校友留下青春心愿！',
+];
+setInterval(() => {
+  if (explorer.isActive() && !interior.isActive() && Math.random() < 0.55) {
+    showBroadcast(BROADCAST_LINES[Math.floor(Math.random() * BROADCAST_LINES.length)]);
+  }
+}, 28000);
+
+const extras = createCampusExtras(scene, {
+  worldQuery,
+  onToast: showToast,
+  onReward(m, c) {
+    life.money += m;
+    life.credits += c;
+    advanceTime(20);
+    if (life.credits >= 6) unlockAchievement('scholar');
+  },
+  onRaceUpdate(st) {
+    raceBannerEl.classList.toggle('hidden', !st.active);
+    if (!st.active) return;
+    if (st.countdown > 0) {
+      raceStatusEl.textContent = `🏁 各就各位... ${st.countdown}!`;
+      raceStatEl.textContent = '准备冲刺';
+    } else {
+      raceStatusEl.textContent = '🏃 校运会 400m 冲刺赛';
+      raceStatEl.textContent = `检查点 ${st.wp}/${st.total} · ${st.elapsed.toFixed(1)}s`;
+    }
+  },
+  onTreasureChange(count, total, item) {
+    explorer.sfx.playChime();
+    if (count >= total) {
+      explorer.setHoverUnlocked(true);
+      weatherSys.triggerFireworksShow(14);
+      showToast(`🛸 集齐全部 ${total} 件经院秘宝！已免费解锁【未来悬浮滑板】，按 B 键低空飞跃校园！`);
+      showBroadcast('有同学集齐了藏龙岛五大秘宝，解锁了神秘科幻悬浮滑板！');
+    } else {
+      showToast(`🧩 发现隐藏秘宝【${item.name}】（${count}/${total}）· 奖励 ¥20 + 2学分！`);
+    }
+  },
+  onGoosePeck() {
+    life.energy = Math.max(0, life.energy - 8);
+    renderLifeStats();
+    showToast('🦢 啊呀！被藏龙岛大鹅狠狠啄了一口（精力 -8）！快骑小电驴逃跑！');
+  },
+});
+
+// Cloud Wish Lantern & Alumni Message Wall Modal
+function openWishWallModal() {
+  let chosenColor = 0xfbbf24;
+  actSubEl.textContent = 'Cloudflare 全球云端同步 · 藏龙湖水上发光莲花河灯';
+  actTitleEl.textContent = '🏮 藏龙湖云端许愿河灯 & 校友留言墙';
+  actBodyEl.innerHTML = `
+    <div class="wish-form">
+      <div class="wish-row">
+        <input type="text" id="wish-author" class="wish-input" placeholder="你的昵称（如：26届金融学子）" maxlength="18" style="max-width:155px" />
+        <input type="text" id="wish-text" class="wish-input" placeholder="写下你的经院心愿或留言..." maxlength="80" />
+      </div>
+      <div class="wish-row" style="align-items:center;justify-content:space-between">
+        <div class="wish-colors">
+          <span>河灯颜色：</span>
+          <button type="button" class="wcol-btn active" data-col="16510756" style="background:#fbbf24" title="暖金"></button>
+          <button type="button" class="wcol-btn" data-col="16020150" style="background:#f472b6" title="樱粉"></button>
+          <button type="button" class="wcol-btn" data-col="3718648" style="background:#38bdf8" title="湖蓝"></button>
+          <button type="button" class="wcol-btn" data-col="4906624" style="background:#4ade80" title="翠绿"></button>
+        </div>
+        <button type="button" id="wish-submit" class="bcard-btn primary" style="flex:0 0 auto;padding:7px 16px">🏮 放飞云端河灯</button>
+      </div>
+    </div>
+    <ul id="wish-list" class="wish-list"></ul>
+  `;
+
+  actBodyEl.querySelectorAll('.wcol-btn').forEach((b) => {
+    b.addEventListener('click', () => {
+      actBodyEl.querySelectorAll('.wcol-btn').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      chosenColor = Number(b.dataset.col);
+    });
+  });
+
+  function renderWishItems() {
+    const ul = actBodyEl.querySelector('#wish-list');
+    if (!ul) return;
+    ul.innerHTML = '';
+    for (const w of extras.getWishes()) {
+      const hex = '#' + (w.color || 0xfbbf24).toString(16).padStart(6, '0');
+      const li = document.createElement('li');
+      li.className = 'wish-item';
+      li.style.borderLeftColor = hex;
+      li.innerHTML = `<div class="wish-item-head"><strong>🏮 ${w.author}</strong><span>藏龙湖 · 点击前往赏灯</span></div><p>${w.text}</p>`;
+      li.addEventListener('click', () => {
+        closeActivityModal();
+        if (interior.isActive()) exitBuildingWithFade();
+        if (!explorer.isActive()) explorer.enter(68, 80, w.x, w.z);
+        else explorer.teleportTo(68, 80, w.x, w.z);
+      });
+      ul.appendChild(li);
+    }
+  }
+  renderWishItems();
+
+  actBodyEl.querySelector('#wish-submit').addEventListener('click', async () => {
+    const author = actBodyEl.querySelector('#wish-author').value.trim() || '经院同学';
+    const text = actBodyEl.querySelector('#wish-text').value.trim();
+    if (!text) { showToast('请先写下一句心愿或留言哦~'); return; }
+    actBodyEl.querySelector('#wish-text').value = '';
+    const res = await extras.postWish(author, text, chosenColor);
+    explorer.sfx.playChime();
+    renderWishItems();
+    showToast(res.synced ? '🏮 你的许愿河灯已同步至云端并点亮在藏龙湖上！全校校友都能看到！' : '🏮 河灯已点亮在藏龙湖水面！');
+    showBroadcast(`${author} 在藏龙湖放飞了一盏许愿河灯：“${text.slice(0, 26)}”`);
+  });
+
+  actModalEl.classList.remove('hidden');
+}
+
+// 5 Hidden Campus Treasures Log Modal
+function openTreasureModal() {
+  const found = extras.getFoundTreasures();
+  const total = extras.TREASURE_ITEMS.length;
+  actSubEl.textContent = `已找到 ${found.size} / ${total} 件秘宝 · 集齐免费解锁【🛸 未来悬浮滑板】`;
+  actTitleEl.textContent = '🧩 藏龙岛隐藏秘宝寻宝日志';
+  actBodyEl.innerHTML = `<div class="menu-grid" id="tr-grid"></div>`;
+  const grid = actBodyEl.querySelector('#tr-grid');
+  for (const t of extras.TREASURE_ITEMS) {
+    const ok = found.has(t.id);
+    const card = document.createElement('div');
+    card.className = 'menu-item';
+    card.innerHTML = `
+      <div class="menu-item-top">
+        <strong>${t.name}</strong>
+        <span class="outfit-chip ${ok ? 'wearing' : ''}">${ok ? '已寻获' : '线索'}</span>
+      </div>
+      <span>${t.clue}</span>
+    `;
+    grid.appendChild(card);
+  }
+  actModalEl.classList.remove('hidden');
+}
+
+document.getElementById('btn-wishes').addEventListener('click', openWishWallModal);
+document.getElementById('btn-treasure').addEventListener('click', openTreasureModal);
+document.getElementById('btn-hover').addEventListener('click', () => {
+  if (interior.isActive()) exitBuildingWithFade();
+  explorer.toggleHoverboard();
+});
+document.getElementById('btn-race').addEventListener('click', () => {
+  if (interior.isActive()) exitBuildingWithFade();
+  if (explorer.isRiding() || explorer.isSailing() || explorer.isHovering()) explorer.toggleRideOrHijack();
+  extras.startTrackRace((x, z, lx, lz) => explorer.teleportTo(x, z, lx, lz));
+  showBroadcast('西区运动场 400 米校运会冲刺赛鸣枪开跑，加油！');
+});
+document.getElementById('race-quit').addEventListener('click', () => extras.stopTrackRace());
+
 // --- Wanted, Quests, Swan Boats & Milk-Tea Buddy Gameplay Systems ---
 const wantedBadgeEl = document.getElementById('wanted-badge');
 const wantedStarsEl = document.getElementById('wanted-stars');
@@ -764,9 +990,20 @@ const explorer = createCampusExplorer({
   sandbox,
   setStreetViewMode,
   getGameplay: () => gameplay,
+  getExtras: () => extras,
   onToast: showToast,
   onRequestEnterBuilding(entry) {
     enterBuildingWithFade(entry);
+  },
+  onFeedCat(cat) {
+    if (life.fishStrips <= 0) {
+      showToast('🐟 猫条吃完啦！点左上角「👔 衣柜」商店 ¥5 再买 3 根鲜虾猫条吧！');
+      return;
+    }
+    life.fishStrips -= 1;
+    extras.adoptCat(cat);
+    catPromptEl.classList.add('hidden');
+    showToast(`🐱 喵~「${cat.name}」超爱你的猫条！现在它会跟着你，骑小电驴时还会跳进前车筐兜风！`);
   },
   onInviteBuddy(npc) {
     if (life.milkTeas <= 0) {
@@ -809,22 +1046,35 @@ const explorer = createCampusExplorer({
       showToast(`✨ 打卡成功：${spot.name}（${doneCount} / ${total}）· 奖励 ¥15`);
     }
   },
-  onStateUpdate({ active: isAct, thirdPerson, riding, sailing, speedKmh, nearbyScooter, nearbyBoat, nearbyNpc, nearbyEntrance }) {
+  onStateUpdate({ active: isAct, thirdPerson, riding, sailing, hovering, speedKmh, nearbyScooter, nearbyBoat, nearbyNpc, nearbyCat, nearbyEntrance }) {
     povLabelEl.textContent = thirdPerson ? '🧑‍🎓 第三人称角色' : '👁️ 第一人称街景';
     if (!isAct || interior.isActive()) return;
-    if (nearbyEntrance && !sailing) {
+    if (nearbyEntrance && !sailing && !hovering) {
       enterPromptEl.textContent = `${nearbyEntrance.icon} 按 E 进入 ${nearbyEntrance.name}（${nearbyEntrance.verb}）`;
       enterPromptEl.classList.remove('hidden');
     } else {
       enterPromptEl.classList.add('hidden');
     }
-    if (nearbyNpc && !riding && !sailing && life.milkTeas > 0) {
+    if (nearbyNpc && !riding && !sailing && !hovering && life.milkTeas > 0) {
       buddyPromptEl.textContent = `🧋 按 T 请同学喝奶茶同行（剩 ${life.milkTeas} 杯）`;
       buddyPromptEl.classList.remove('hidden');
     } else {
       buddyPromptEl.classList.add('hidden');
     }
-    if (sailing) {
+    if (nearbyCat && !riding && !sailing && !hovering) {
+      catPromptEl.textContent = `🐟 按 C 喂「${nearbyCat.name}」猫条（剩 ${life.fishStrips} 根）`;
+      catPromptEl.classList.remove('hidden');
+    } else {
+      catPromptEl.classList.add('hidden');
+    }
+    if (hovering) {
+      speedBadgeEl.classList.remove('hidden');
+      speedValEl.textContent = String(speedKmh || 0);
+      ridePromptEl.classList.add('hidden');
+      btnRideTxtEl.textContent = '降落';
+      btnRideEl.classList.add('ready');
+      btnRideEl.classList.remove('hijack');
+    } else if (sailing) {
       unlockAchievement('captain');
       speedBadgeEl.classList.remove('hidden');
       speedValEl.textContent = String(speedKmh || 0);
@@ -866,6 +1116,10 @@ const explorer = createCampusExplorer({
 });
 
 buddyPromptEl.addEventListener('click', () => explorer.triggerInviteBuddy());
+catPromptEl.addEventListener('click', () => explorer.triggerFeedCat());
+if (extras.getFoundTreasures().size >= extras.TREASURE_ITEMS.length) {
+  explorer.setHoverUnlocked(true);
+}
 
 // --- Polaroid Watermarked Photo Mode (Shortcut P) ---
 const photoUiEl = document.getElementById('photo-ui');
@@ -1362,65 +1616,39 @@ document.getElementById('max').addEventListener('click', () => {
   }
 });
 
-// 6b. Lyrical Background Music Player (Debussy - Clair de Lune) with Smooth Fade
+// 6b. Multi-Channel Campus Radio (Clair de Lune / Lo-Fi / Synthwave / Custom Local MP3)
 const bgmAudio = document.getElementById('bgm-audio');
 const bgmToggle = document.getElementById('bgm-toggle');
+const bgmLabelEl = document.getElementById('bgm-label');
+const bgmTitleEl = document.getElementById('bgm-title');
+const bgmSubEl = document.getElementById('bgm-sub');
 const bgmVolume = document.getElementById('bgm-volume');
 const bgmVolPct = document.getElementById('bgm-vol-pct');
-let targetVol = Number(bgmVolume.value) / 100;
+const bgmFileInput = document.getElementById('bgm-file');
 let bgmUserPaused = false;
-let bgmFadeRaf = null;
 
-function setBgmVisual(isPlaying) {
-  bgmToggle.classList.toggle('active', isPlaying);
-  bgmToggle.classList.toggle('playing', isPlaying);
-  bgmToggle.classList.toggle('waiting', !isPlaying && !bgmUserPaused);
-}
-
-function fadeAudio(toVol, durationMs, onDone) {
-  if (bgmFadeRaf) cancelAnimationFrame(bgmFadeRaf);
-  const fromVol = bgmAudio.volume;
-  const start = performance.now();
-  function step(now) {
-    const t = Math.min(1, (now - start) / durationMs);
-    bgmAudio.volume = Math.max(0, Math.min(1, fromVol + (toVol - fromVol) * t));
-    if (t < 1) {
-      bgmFadeRaf = requestAnimationFrame(step);
-    } else {
-      bgmFadeRaf = null;
-      if (onDone) onDone();
-    }
-  }
-  bgmFadeRaf = requestAnimationFrame(step);
-}
-
-async function startBgm(isAuto = false) {
-  if (isAuto && bgmUserPaused) return;
-  try {
-    bgmAudio.volume = 0.01;
-    await bgmAudio.play();
-    setBgmVisual(true);
-    fadeAudio(targetVol, 900);
-  } catch {
-    // Browser autoplay blocked until first user gesture
-    setBgmVisual(false);
-  }
-}
-
-function stopBgm() {
-  bgmUserPaused = true;
-  setBgmVisual(false);
-  fadeAudio(0, 320, () => {
-    bgmAudio.pause();
-  });
-}
+const radio = createCampusRadio({
+  audioEl: bgmAudio,
+  onStateChange({ playing, channelIdx, short, title, sub }) {
+    bgmToggle.classList.toggle('active', playing);
+    bgmToggle.classList.toggle('playing', playing);
+    bgmToggle.classList.toggle('waiting', !playing && !bgmUserPaused);
+    bgmLabelEl.textContent = short;
+    if (bgmTitleEl) bgmTitleEl.textContent = title;
+    if (bgmSubEl) bgmSubEl.textContent = sub;
+    document.querySelectorAll('.rch-btn').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.ch) === channelIdx);
+    });
+  },
+});
 
 function toggleBgm() {
-  if (bgmAudio.paused) {
-    bgmUserPaused = false;
-    startBgm(false);
+  if (radio.isPlaying()) {
+    bgmUserPaused = true;
+    radio.pause();
   } else {
-    stopBgm();
+    bgmUserPaused = false;
+    radio.play();
   }
 }
 
@@ -1428,24 +1656,33 @@ bgmToggle.addEventListener('click', (e) => {
   e.stopPropagation();
   toggleBgm();
 });
-
-bgmVolume.addEventListener('input', () => {
-  targetVol = Number(bgmVolume.value) / 100;
-  bgmVolPct.textContent = `${bgmVolume.value}%`;
-  if (!bgmAudio.paused) {
-    if (bgmFadeRaf) cancelAnimationFrame(bgmFadeRaf);
-    bgmAudio.volume = targetVol;
+document.querySelectorAll('.rch-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    bgmUserPaused = false;
+    radio.setChannel(Number(btn.dataset.ch));
+    if (!radio.isPlaying()) radio.play();
+  });
+});
+bgmFileInput.addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (file) {
+    bgmUserPaused = false;
+    radio.loadCustomFile(file);
+    showToast(`🎵 正在校园电台播放自定义曲目：${file.name}`);
   }
 });
+bgmVolume.addEventListener('input', () => {
+  bgmVolPct.textContent = `${bgmVolume.value}%`;
+  radio.setVolume(Number(bgmVolume.value) / 100);
+});
 
-// Try gentle autoplay on load; if blocked by browser policy, fade in softly on first canvas interaction
 bgmToggle.classList.add('waiting');
-startBgm(true);
+radio.play();
 function unlockBgmOnGesture(e) {
   window.removeEventListener('pointerdown', unlockBgmOnGesture);
   if (e.target && e.target.closest && e.target.closest('#bgm-wrap')) return;
-  if (bgmAudio.paused && !bgmUserPaused) {
-    startBgm(true);
+  if (!radio.isPlaying() && !bgmUserPaused) {
+    radio.play();
   }
 }
 window.addEventListener('pointerdown', unlockBgmOnGesture, { passive: true });
@@ -1618,6 +1855,11 @@ function animate(now) {
     playerPos: explorer.getPosition(),
     playerYaw: explorer.getYaw(),
     sfx: explorer.sfx,
+  });
+  extras.update(dt, now * 0.001, {
+    isStreetView: explorer.isActive(),
+    isInterior: interior.isActive(),
+    playerPos: explorer.getPosition(),
   });
   weatherSys.update(dt, now * 0.001, camera, explorer.isActive());
   renderer.render(scene, camera);

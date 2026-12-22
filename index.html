@@ -47,11 +47,20 @@
         <span class="bgm-bars" aria-hidden="true"><i></i><i></i><i></i></span>
         <span id="bgm-label" class="hide-mobile">月光</span>
       </button>
-      <div class="bgm-pop" id="bgm-pop" role="region" aria-label="背景音乐控制">
+      <div class="bgm-pop" id="bgm-pop" role="region" aria-label="藏龙岛校园广播电台">
         <div class="bgm-track">
-          <strong>《月光》Clair de Lune</strong>
-          <span>Claude Debussy · 抒情钢琴独奏</span>
+          <strong id="bgm-title">《月光》Clair de Lune</strong>
+          <span id="bgm-sub">Claude Debussy · 抒情钢琴独奏</span>
         </div>
+        <div class="radio-channels">
+          <button type="button" class="rch-btn active" data-ch="0">🎹 月光</button>
+          <button type="button" class="rch-btn" data-ch="1">☕ Lo-Fi</button>
+          <button type="button" class="rch-btn" data-ch="2">⚡ 飙车</button>
+        </div>
+        <label class="radio-upload" title="导入电脑或手机里的本地 MP3 当背景音乐">
+          <span>📂 导入本地 MP3 音乐</span>
+          <input type="file" id="bgm-file" accept="audio/*" hidden />
+        </label>
         <div class="bgm-vol-row">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
@@ -259,6 +268,19 @@
       </div>
     </div>
 
+    <!-- Campus Broadcast Ticker -->
+    <div id="radio-ticker" class="radio-ticker hidden" role="status"></div>
+
+    <!-- 400m Sports Day Race Live Banner -->
+    <div id="race-banner" class="race-banner hidden">
+      <strong id="race-status">🏃 校运会 400m 冲刺</strong>
+      <span id="race-stat">0/8 · 0.0s</span>
+      <button type="button" id="race-quit" class="quest-cancel">退出</button>
+    </div>
+
+    <!-- Feed Campus Cat Prompt -->
+    <button type="button" id="cat-prompt" class="cat-prompt hidden"></button>
+
     <!-- Top-center Security Wanted Stars Badge (hidden when 0★) -->
     <div id="wanted-badge" class="wanted-badge hidden" role="status">
       <span class="wanted-siren">🚨</span>
@@ -279,7 +301,13 @@
       <div class="lstat-btns">
         <button type="button" id="btn-quest-deliv" class="mini-pill" title="接单送校园外卖赚 ¥25">🛵 外卖</button>
         <button type="button" id="btn-quest-rush" class="mini-pill" title="开启早八极限冲刺挑战">⏰ 早八</button>
+        <button type="button" id="btn-race" class="mini-pill" title="西区运动场 400m 校运会冲刺赛">🏃 赛跑</button>
         <button type="button" id="btn-shop" class="mini-pill" title="打开换装衣柜与校园商店">👔 衣柜</button>
+      </div>
+      <div class="lstat-btns">
+        <button type="button" id="btn-wishes" class="mini-pill" title="藏龙湖云端许愿河灯与校友留言墙">🏮 河灯</button>
+        <button type="button" id="btn-treasure" class="mini-pill" title="查看 5 件校园隐藏寻宝线索">🧩 寻宝</button>
+        <button type="button" id="btn-hover" class="mini-pill" title="起飞/降落低空悬浮滑板 (B)">🛸 滑板</button>
         <button type="button" id="btn-achieve" class="mini-pill" title="查看经院成就称号与烟花盛典">🏆 成就</button>
       </div>
     </div>

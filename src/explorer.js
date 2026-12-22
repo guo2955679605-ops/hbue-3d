@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CAMPUS_DATA } from './campusData.js';
 import { CHECKIN_SPOTS } from './streetProps.js';
 import { createHumanCharacter, createGameSFX } from './characters.js';
+import { createHoverboardMesh } from './extras.js';
 
 export function createCampusExplorer({
   scene,
@@ -18,7 +19,9 @@ export function createCampusExplorer({
   onToast,
   onRequestEnterBuilding,
   onInviteBuddy,
+  onFeedCat,
   getGameplay,
+  getExtras,
 }) {
   let active = false;
   let thirdPerson = true; // Default to stylish 3rd-person campus game view (V toggles 1st-person Street View!)
@@ -40,14 +43,18 @@ export function createCampusExplorer({
   let punchHitTriggered = false;
   let camShake = 0;
 
-  // E-Scooter & Swan Boat Riding State
+  // E-Scooter, Swan Boat & Flying Hoverboard State
   let currentScooter = null;
   let currentBoat = null;
+  let hoverActive = false;
+  let hoverUnlocked = false;
+  let hoverAlt = 3.2;
   let scooterSpeed = 0;
   let scooterSteer = 0;
   let nearbyScooter = null;
   let nearbyBoat = null;
   let nearbyNpc = null;
+  let nearbyCat = null;
   let nearbyEntrance = null;
   let turboUpgraded = false;
   let paused = false;
@@ -55,8 +62,8 @@ export function createCampusExplorer({
   // Click-to-walk / click-to-ride target (Google Street View style glide)
   let clickTarget = null;
 
-  // Keyboard & virtual D-pad input state
-  const keys = { w: false, a: false, s: false, d: false, shift: false };
+  // Keyboard & virtual D-pad input state (plus Space/C vertical flight for hoverboard)
+  const keys = { w: false, a: false, s: false, d: false, shift: false, up: false, down: false };
 
   const sfx = createGameSFX();
 
@@ -98,6 +105,11 @@ export function createCampusExplorer({
   });
   hero.root.visible = false;
   scene.add(hero.root);
+
+  // Futuristic Flying Hoverboard (attached under Hero when flying!)
+  const hoverboard = createHoverboardMesh();
+  hoverboard.root.visible = false;
+  scene.add(hoverboard.root);
 
   // Stylized Punch Air-Slash Arc VFX attached in front of Hero
   const slashMat = new THREE.MeshBasicMaterial({
@@ -172,11 +184,60 @@ export function createCampusExplorer({
     if (onInviteBuddy) onInviteBuddy(nearbyNpc);
   }
 
+  function triggerFeedCat() {
+    if (!active || paused || !nearbyCat) return;
+    if (onFeedCat) onFeedCat(nearbyCat);
+  }
+
+  function toggleHoverboard() {
+    if (!active || paused) return;
+    if (!hoverUnlocked) {
+      if (onToast) onToast('🛸 找齐校园 5 件隐藏神秘宝物（或在「👔 衣柜」商店解锁）即可起飞悬浮滑板！');
+      return;
+    }
+    if (hoverActive) {
+      // Land gently on nearest safe ground
+      hoverActive = false;
+      hoverboard.riderMount.remove(hero.root);
+      scene.add(hero.root);
+      hero.root.position.set(0, 0, 0);
+      hero.root.rotation.set(0, 0, 0);
+      hero.shadow.visible = true;
+      hoverboard.root.visible = false;
+      const safe = worldQuery.findNearestSafeSpot(pos.x, pos.z);
+      pos.set(safe.x, worldQuery.getGroundY(safe.x, safe.z), safe.z);
+      hero.root.visible = thirdPerson;
+      notifyState();
+      if (onToast) onToast('🛬 已平稳降落悬浮滑板！');
+      return;
+    }
+    if (currentScooter || currentBoat) toggleRideOrHijack();
+    hoverActive = true;
+    hoverAlt = Math.max(2.6, pos.y + 2.2);
+    clickTarget = null;
+    scene.remove(hero.root);
+    hoverboard.riderMount.add(hero.root);
+    hero.root.position.set(0, 0, 0);
+    hero.root.rotation.set(0, Math.PI * 0.12, 0);
+    hero.shadow.visible = false;
+    hero.root.visible = true;
+    hoverboard.root.visible = true;
+    if (!thirdPerson) thirdPerson = true;
+    sfx.playChime();
+    notifyState();
+    if (onToast) onToast('🛸 未来悬浮滑板起飞！WASD 低空穿梭 · 空格爬升 · C/Q 下降 · Shift 音速推进 · B 降落');
+  }
+
   function toggleRideOrHijack() {
     if (!active || paused || !sandbox) return;
     const gp = getGameplay ? getGameplay() : null;
 
     // 1. Disembark from Swan Boat onto nearest safe shoreline
+    if (hoverActive) {
+      toggleHoverboard();
+      return;
+    }
+    const ex = getExtras ? getExtras() : null;
     if (currentBoat) {
       const boat = currentBoat;
       boat.meshObj.driverMount.remove(hero.root);
@@ -190,6 +251,7 @@ export function createCampusExplorer({
       const land = worldQuery.findNearestSafeSpot(pos.x, pos.z);
       pos.set(land.x, worldQuery.getGroundY(land.x, land.z), land.z);
       if (gp) gp.unmountBuddyTo(pos.x, pos.z);
+      if (ex) ex.unmountCatTo(pos.x, pos.z);
       currentBoat = null;
       scooterSpeed = 0;
       scooterSteer = 0;
@@ -216,6 +278,7 @@ export function createCampusExplorer({
         pos.z = sideZ;
       }
       if (gp) gp.unmountBuddyTo(pos.x, pos.z);
+      if (ex) ex.unmountCatTo(pos.x, pos.z);
       currentScooter = null;
       scooterSpeed = 0;
       scooterSteer = 0;
@@ -245,6 +308,7 @@ export function createCampusExplorer({
       hero.setPose('sit', 0);
       hero.root.visible = true;
       if (gp) gp.mountBuddyOnBoat(boatTarget);
+      if (ex) ex.mountCatOnBoat(boatTarget);
       if (!thirdPerson) thirdPerson = true;
 
       targetYaw = yaw = Math.atan2(-Math.sin(avatarYaw), -Math.cos(avatarYaw));
@@ -257,7 +321,7 @@ export function createCampusExplorer({
 
     // 4. Mount or Hijack nearby E-Scooter!
     if (!scTarget) {
-      if (onToast) onToast('🛵 附近没有电动车或游船，去路边抢车或去湖心亭码头开天鹅船吧！');
+      if (onToast) onToast('🛵 附近没有电动车或游船，去路边抢车或去游船码头开天鹅船吧！');
       return;
     }
 
@@ -276,6 +340,7 @@ export function createCampusExplorer({
     hero.setPose('sit', 0);
     hero.root.visible = true;
     if (gp) gp.mountBuddyOnScooter(scooter);
+    if (ex) ex.mountCatOnScooter(scooter);
 
     if (!thirdPerson) thirdPerson = true;
     targetYaw = yaw = Math.atan2(-Math.sin(avatarYaw), -Math.cos(avatarYaw));
@@ -300,12 +365,14 @@ export function createCampusExplorer({
         thirdPerson,
         riding: Boolean(currentScooter),
         sailing: Boolean(currentBoat),
+        hovering: hoverActive,
         speedKmh: Math.round(Math.abs(scooterSpeed) * 3.6),
         nearbyScooter: nearbyScooter
           ? { isHijack: Boolean(nearbyScooter.rider) }
           : null,
         nearbyBoat,
         nearbyNpc,
+        nearbyCat,
         nearbyEntrance,
       });
     }
@@ -610,9 +677,15 @@ export function createCampusExplorer({
     if (k === 'shift') keys.shift = true;
     if (k === 'v') setThirdPerson(!thirdPerson);
     if (k === 'f') toggleRideOrHijack();
+    if (k === 'b') toggleHoverboard();
     if (k === 't') triggerInviteBuddy();
+    if (k === 'c') {
+      if (hoverActive) keys.down = true;
+      else triggerFeedCat();
+    }
+    if (k === 'q' && hoverActive) keys.down = true;
     if (k === 'e') {
-      if (!currentScooter && !currentBoat && nearbyEntrance) {
+      if (!currentScooter && !currentBoat && !hoverActive && nearbyEntrance) {
         tryEnterNearbyBuilding();
       } else {
         triggerHorn();
@@ -620,7 +693,8 @@ export function createCampusExplorer({
     }
     if (k === 'j' || e.code === 'Space') {
       if (e.code === 'Space') e.preventDefault();
-      if (currentScooter || currentBoat) triggerHorn();
+      if (hoverActive && e.code === 'Space') keys.up = true;
+      else if (currentScooter || currentBoat) triggerHorn();
       else triggerPunch();
     }
   });
@@ -632,6 +706,8 @@ export function createCampusExplorer({
     if (k === 'a' || k === 'arrowleft') keys.a = false;
     if (k === 'd' || k === 'arrowright') keys.d = false;
     if (k === 'shift') keys.shift = false;
+    if (e.code === 'Space') keys.up = false;
+    if (k === 'c' || k === 'q') keys.down = false;
   });
 
   // --- 7. Mode Control & Teleport Helpers ---
@@ -688,6 +764,7 @@ export function createCampusExplorer({
 
   function exit() {
     if (!active) return;
+    if (hoverActive) toggleHoverboard();
     if (currentScooter || currentBoat) toggleRideOrHijack();
     active = false;
     dragging = false;
@@ -722,30 +799,64 @@ export function createCampusExplorer({
     pitch += (targetPitch - pitch) * Math.min(1, dt * 14);
     if (camShake > 0) camShake = Math.max(0, camShake - dt * 1.4);
 
-    // Check nearby hijackable/rideable scooters, swan boats, invitable students & enterable doors
+    // Check nearby hijackable/rideable scooters, swan boats, invitable students, campus cats & enterable doors
     const gp = getGameplay ? getGameplay() : null;
+    const ex = getExtras ? getExtras() : null;
     const prevNearby = nearbyScooter;
     const prevBoat = nearbyBoat;
     const prevNpc = nearbyNpc;
+    const prevCat = nearbyCat;
     const prevEntrance = nearbyEntrance;
-    nearbyScooter = !currentScooter && !currentBoat && sandbox ? sandbox.findNearestScooter(pos.x, pos.z, 6.8) : null;
-    nearbyBoat = !currentScooter && !currentBoat && gp ? gp.findNearestBoat(pos.x, pos.z, 15.0) : null;
-    nearbyNpc = !currentScooter && !currentBoat && gp ? gp.findNearbyInvitableNpc(pos.x, pos.z, 4.6) : null;
-    nearbyEntrance = !currentBoat && worldQuery.findNearbyEntrance ? worldQuery.findNearbyEntrance(pos.x, pos.z) : null;
+    nearbyScooter = !currentScooter && !currentBoat && !hoverActive && sandbox ? sandbox.findNearestScooter(pos.x, pos.z, 6.8) : null;
+    nearbyBoat = !currentScooter && !currentBoat && !hoverActive && gp ? gp.findNearestBoat(pos.x, pos.z, 15.0) : null;
+    nearbyNpc = !currentScooter && !currentBoat && !hoverActive && gp ? gp.findNearbyInvitableNpc(pos.x, pos.z, 4.6) : null;
+    nearbyCat = !currentScooter && !currentBoat && !hoverActive && ex ? ex.findNearbyCat(pos.x, pos.z, 4.6) : null;
+    nearbyEntrance = !currentBoat && !hoverActive && worldQuery.findNearbyEntrance ? worldQuery.findNearbyEntrance(pos.x, pos.z) : null;
     uiTick += dt;
     if (
       nearbyScooter !== prevNearby ||
       nearbyBoat !== prevBoat ||
       nearbyNpc !== prevNpc ||
+      nearbyCat !== prevCat ||
       nearbyEntrance !== prevEntrance ||
-      ((currentScooter || currentBoat) && uiTick > 0.12)
+      ((currentScooter || currentBoat || hoverActive) && uiTick > 0.12)
     ) {
       uiTick = 0;
       notifyState();
     }
 
-    // --- Branch 0: Sailing a Swan Boat on 藏龙湖! ---
-    if (currentBoat) {
+    // --- Branch -1: Futuristic Low-Altitude Flying Hoverboard! ---
+    if (hoverActive) {
+      const fX = -Math.sin(yaw);
+      const fZ = -Math.cos(yaw);
+      const rX = Math.cos(yaw);
+      const rZ = -Math.sin(yaw);
+      let mx = 0, mz = 0;
+      if (keys.w) { mx += fX; mz += fZ; }
+      if (keys.s) { mx -= fX; mz -= fZ; }
+      if (keys.d) { mx += rX; mz += rZ; }
+      if (keys.a) { mx -= rX; mz -= rZ; }
+      const flySpd = keys.shift ? 42.0 : 22.0;
+      if (mx !== 0 || mz !== 0) {
+        const l = Math.hypot(mx, mz);
+        mx /= l; mz /= l;
+        pos.x = Math.max(-worldQuery.slabW * 0.48, Math.min(worldQuery.slabW * 0.48, pos.x + mx * flySpd * dt));
+        pos.z = Math.max(-worldQuery.slabD * 0.48, Math.min(worldQuery.slabD * 0.48, pos.z + mz * flySpd * dt));
+        avatarYaw = Math.atan2(mx, mz);
+        scooterSpeed = flySpd;
+      } else {
+        scooterSpeed *= Math.pow(0.15, dt);
+      }
+      if (keys.up) hoverAlt = Math.min(34, hoverAlt + 12 * dt);
+      if (keys.down) hoverAlt = Math.max(1.8, hoverAlt - 12 * dt);
+      pos.y = hoverAlt + Math.sin(sec * 3.5) * 0.22;
+      hoverboard.root.position.copy(pos);
+      hoverboard.root.rotation.y = avatarYaw;
+      hoverboard.root.rotation.x = mx !== 0 || mz !== 0 ? 0.18 : 0;
+      for (const tr of hoverboard.thrusters) tr.scale.setScalar(0.9 + Math.sin(sec * 16) * 0.18);
+      hero.setPose('idle', sec);
+      checkSpotProximity();
+    } else if (currentBoat) {
       const maxBoatSpd = keys.shift ? 18.0 : 11.5;
       if (keys.w) scooterSpeed = Math.min(maxBoatSpd, scooterSpeed + 9.5 * dt);
       else if (keys.s) scooterSpeed = Math.max(-5.0, scooterSpeed - 12.0 * dt);
@@ -953,10 +1064,11 @@ export function createCampusExplorer({
           punchHitTriggered = true;
           if (sandbox) {
             const hits = sandbox.punchArea(pos.x, pos.z, Math.sin(avatarYaw), Math.cos(avatarYaw), 3.5);
-            if (hits > 0) {
+            const hitGoose = ex ? ex.checkPunchGeese(pos.x, pos.z, 3.8) : false;
+            if (hits > 0 || hitGoose) {
               sfx.playBonk();
               camShake = 0.24;
-              if (gp) gp.reportMischief(1, pos, sfx);
+              if (hits > 0 && gp) gp.reportMischief(1, pos, sfx);
             }
           }
         }
@@ -982,8 +1094,8 @@ export function createCampusExplorer({
     const shakeX = camShake > 0 ? (Math.random() - 0.5) * camShake * 0.65 : 0;
     const shakeY = camShake > 0 ? (Math.random() - 0.5) * camShake * 0.65 : 0;
 
-    if (thirdPerson || currentScooter || currentBoat) {
-      const camDist = currentBoat ? 8.2 : currentScooter ? 6.8 + Math.min(2.6, Math.abs(scooterSpeed) * 0.08) : 5.4;
+    if (thirdPerson || currentScooter || currentBoat || hoverActive) {
+      const camDist = hoverActive ? 7.8 : currentBoat ? 8.2 : currentScooter ? 6.8 + Math.min(2.6, Math.abs(scooterSpeed) * 0.08) : 5.4;
       const desiredX = pos.x - lookDirX * camDist + shakeX;
       const desiredZ = pos.z - lookDirZ * camDist;
       const desiredY = Math.max(pos.y + 1.35, pos.y + 2.35 - lookDirY * camDist * 0.72 + shakeY);
@@ -1013,16 +1125,21 @@ export function createCampusExplorer({
     triggerPunch,
     triggerHorn,
     triggerInviteBuddy,
+    triggerFeedCat,
     toggleRideOrHijack,
+    toggleHoverboard,
     tryEnterNearbyBuilding,
     setPaused,
     applyOutfit: (outfit) => hero.applyOutfit(outfit),
     setTurboUpgrade: (flag) => { turboUpgraded = Boolean(flag); },
+    setHoverUnlocked: (flag) => { hoverUnlocked = Boolean(flag); },
+    isHoverUnlocked: () => hoverUnlocked,
     update,
     isActive: () => active,
     isThirdPerson: () => thirdPerson,
     isRiding: () => Boolean(currentScooter),
     isSailing: () => Boolean(currentBoat),
+    isHovering: () => hoverActive,
     getPosition: () => pos,
     getYaw: () => yaw,
     getUnlockedIds: () => unlockedIds,

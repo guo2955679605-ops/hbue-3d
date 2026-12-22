@@ -1967,3 +1967,192 @@ body.photo-filter-cinema #campus { filter: contrast(1.12) saturate(0.92) hue-rot
   background: #10b981;
   color: #ffffff;
 }
+
+/* Radio Channels, Custom Upload & Campus Broadcast Ticker */
+.radio-channels {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.rch-btn {
+  flex: 1;
+  appearance: none;
+  border: 1px solid rgba(100, 116, 139, 0.22);
+  background: rgba(100, 116, 139, 0.06);
+  color: var(--ink);
+  padding: 5px 4px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rch-btn.active,
+.rch-btn:hover {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+.radio-upload {
+  display: block;
+  text-align: center;
+  padding: 6px 8px;
+  margin-bottom: 9px;
+  border-radius: 8px;
+  border: 1px dashed rgba(27, 75, 138, 0.42);
+  background: rgba(27, 75, 138, 0.06);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.radio-upload:hover {
+  background: var(--accent-soft);
+}
+
+.radio-ticker {
+  position: fixed;
+  top: 124px;
+  right: 20px;
+  z-index: 24;
+  max-width: 360px;
+  padding: 7px 14px;
+  border-radius: 99px;
+  background: var(--surface-strong);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  transition: opacity 0.3s ease;
+}
+.radio-ticker.hidden { opacity: 0; pointer-events: none; }
+
+/* Shift Quest Card cleanly below 2-row action buttons */
+.quest-card {
+  top: 294px;
+}
+
+/* 400m Sports Race HUD */
+.race-banner {
+  position: fixed;
+  top: 124px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 33;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 18px;
+  border-radius: 99px;
+  background: linear-gradient(135deg, rgba(234, 88, 12, 0.94), rgba(245, 158, 11, 0.94));
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  box-shadow: 0 12px 30px rgba(234, 88, 12, 0.38);
+  pointer-events: auto;
+}
+.race-banner.hidden { display: none; }
+.race-banner .quest-cancel {
+  margin-top: 0;
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+}
+
+/* Feed Campus Cat Prompt */
+.cat-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: 230px;
+  transform: translateX(-50%);
+  z-index: 29;
+  pointer-events: auto;
+  appearance: none;
+  padding: 9px 18px;
+  border-radius: 99px;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  background: linear-gradient(135deg, #f97316 0%, #fbbf24 100%);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 10px 24px rgba(249, 115, 22, 0.38);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cat-prompt.hidden { display: none; }
+
+/* Wish Lantern Cloud Wall Modal Form & List */
+.wish-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(100, 116, 139, 0.16);
+}
+.wish-row {
+  display: flex;
+  gap: 8px;
+}
+.wish-input {
+  flex: 1;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(100, 116, 139, 0.25);
+  background: rgba(100, 116, 139, 0.06);
+  color: var(--ink);
+  font-size: 13px;
+  outline: none;
+}
+.wish-input:focus {
+  border-color: var(--accent);
+}
+.wish-colors {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.wcol-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+.wcol-btn.active {
+  border-color: var(--ink);
+  transform: scale(1.15);
+}
+.wish-list {
+  list-style: none;
+  max-height: 230px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.wish-item {
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: rgba(100, 116, 139, 0.06);
+  border-left: 4px solid #fbbf24;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+.wish-item:hover {
+  background: var(--accent-soft);
+}
+.wish-item-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+.wish-item-head strong { color: var(--ink); }
+.wish-item p {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink);
+}
