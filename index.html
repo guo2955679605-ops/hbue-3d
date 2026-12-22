@@ -10,6 +10,7 @@
   <audio id="bgm-audio" src="./bgm.mp3" loop preload="metadata"></audio>
   <canvas id="campus" aria-label="可旋转和缩放的湖北经济学院校园沙盘" data-engine="three.js r171"></canvas>
   <div id="overlay" aria-label="校园地点标注"></div>
+  <div id="bubble-overlay" aria-hidden="true"></div>
   <div id="hover-tip" class="hover-tip hidden"></div>
 
   <!-- Top-Left University Identity Banner -->
@@ -198,7 +199,21 @@
       </div>
     </div>
 
-    <!-- Bottom-right Touch / Mouse Walk Pad -->
+    <!-- Contextual Hijack / Mount E-Scooter Prompt + Speedometer -->
+    <button type="button" id="ride-prompt" class="ride-prompt hidden"></button>
+    <div id="speed-badge" class="speed-badge hidden">
+      <span>🛵</span>
+      <strong id="speed-val">0</strong>
+      <small>km/h</small>
+    </div>
+
+    <!-- Bottom-right Game Action Buttons + Walk Pad -->
+    <div class="game-actions" aria-label="动作按键">
+      <button type="button" id="btn-punch" class="action-btn punch" title="挥拳互动 (Space / J / 右键)">🥊<span>挥拳</span></button>
+      <button type="button" id="btn-ride" class="action-btn ride" title="抢车 / 上下电动车 (F)">🛵<span id="btn-ride-txt">抢车</span></button>
+      <button type="button" id="btn-horn" class="action-btn horn" title="电动车喇叭吓退路人 (E)">📣<span>喇叭</span></button>
+    </div>
+
     <div class="dpad" aria-label="方向移动按钮">
       <button type="button" class="dpad-btn up" data-key="w" title="前进 (W)">▲</button>
       <div class="dpad-mid">
@@ -214,7 +229,7 @@
         <span>🗺️ 返回高空</span>
       </button>
       <button type="button" id="toggle-pov" class="sdock-btn" title="切换第一/第三人称 (V)">
-        <span id="pov-label">👁️ 第一人称街景</span>
+        <span id="pov-label">🧑‍🎓 第三人称角色</span>
       </button>
       <div class="sdock-sep"></div>
       <button type="button" class="sdock-spot" data-spot="library">图书馆</button>
@@ -222,7 +237,7 @@
       <button type="button" class="sdock-spot" data-spot="sakura">樱花大道</button>
       <button type="button" class="sdock-spot" data-spot="motto">校训石</button>
       <button type="button" class="sdock-spot" data-spot="west_track">运动场</button>
-      <span class="sdock-tip hide-mobile">单击地面前进 · 拖拽360°环视 · WASD行走</span>
+      <span class="sdock-tip hide-mobile">WASD行走 · 空格/J挥拳 · F抢车骑行 · Shift加速 · E鸣笛</span>
     </div>
   </div>
 
@@ -295,7 +310,7 @@
             <li><span>平移地图</span><b>鼠标右键拖动 / 双指滑动</b></li>
             <li><span>缩放远近</span><b>滚轮缩放 / 双指捏合</b></li>
             <li><span>探索建筑</span><b>直接点击任意楼宇或地标标注查看详情</b></li>
-            <li><span>街景游戏</span><b>点底部「🚶 街景漫游」或按 <code>G</code> 进入：单击地面前进 · 拖拽360°环视 · <code>WASD</code>行走 · <code>Shift</code>奔跑 · <code>V</code>切换角色视角</b></li>
+            <li><span>校园沙盒</span><b><code>WASD</code>行走 · <code>Space</code>/<code>J</code>/右键挥拳整蛊路人 · <code>F</code>抢车/上下小电驴 · <code>Shift</code>加速 · <code>E</code>鸣笛 · <code>V</code>切换视角</b></li>
             <li><span>快捷键</span><b><code>1</code>–<code>7</code> 预设视角 · <code>G</code> 街景漫游 · <code>M</code> 音乐 · <code>L</code> 标注 · <code>H</code> 隐藏界面</b></li>
           </ul>
         </section>

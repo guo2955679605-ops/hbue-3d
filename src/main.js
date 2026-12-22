@@ -39,6 +39,7 @@ const {
   highlightBuilding,
   worldQuery,
   checkins,
+  sandbox,
 } = buildCampusScene(scene, renderer);
 
 // --- Curated Camera Presets (Keys 1-7) ---
@@ -139,6 +140,11 @@ const checkinListEl = document.getElementById('checkin-list');
 const checkinToastEl = document.getElementById('checkin-toast');
 const povLabelEl = document.getElementById('pov-label');
 const minimapLocEl = document.getElementById('minimap-loc');
+const ridePromptEl = document.getElementById('ride-prompt');
+const speedBadgeEl = document.getElementById('speed-badge');
+const speedValEl = document.getElementById('speed-val');
+const btnRideEl = document.getElementById('btn-ride');
+const btnRideTxtEl = document.getElementById('btn-ride-txt');
 let toastTimer = null;
 let selectedBuildingMeta = null;
 
@@ -156,7 +162,9 @@ const explorer = createCampusExplorer({
   controls,
   worldQuery,
   checkins,
+  sandbox,
   setStreetViewMode,
+  onToast: showToast,
   onModeChange(isStreet) {
     if (isStreet) {
       anim = null;
@@ -165,6 +173,8 @@ const explorer = createCampusExplorer({
       renderCheckinList();
     } else {
       checkinDrawerEl.classList.add('hidden');
+      ridePromptEl.classList.add('hidden');
+      speedBadgeEl.classList.add('hidden');
       // Smoothly pull back to aerial view
       const p = PRESETS[0];
       camera.position.set(...p.pos);
@@ -181,10 +191,39 @@ const explorer = createCampusExplorer({
       showToast(`✨ 打卡成功：${spot.name}（${doneCount} / ${total}）`);
     }
   },
-  onStateUpdate({ thirdPerson }) {
+  onStateUpdate({ active: isAct, thirdPerson, riding, speedKmh, nearbyScooter }) {
     povLabelEl.textContent = thirdPerson ? '🧑‍🎓 第三人称角色' : '👁️ 第一人称街景';
+    if (!isAct) return;
+    if (riding) {
+      speedBadgeEl.classList.remove('hidden');
+      speedValEl.textContent = String(speedKmh || 0);
+      ridePromptEl.classList.add('hidden');
+      btnRideTxtEl.textContent = '下车';
+      btnRideEl.classList.add('ready');
+      btnRideEl.classList.remove('hijack');
+    } else {
+      speedBadgeEl.classList.add('hidden');
+      if (nearbyScooter) {
+        ridePromptEl.classList.remove('hidden');
+        ridePromptEl.classList.toggle('hijack', nearbyScooter.isHijack);
+        ridePromptEl.textContent = nearbyScooter.isHijack ? '⚡ 按 F 抢走小电驴！' : '🛵 按 F 骑上小电驴';
+        btnRideTxtEl.textContent = nearbyScooter.isHijack ? '抢车!' : '骑车';
+        btnRideEl.classList.toggle('hijack', nearbyScooter.isHijack);
+        btnRideEl.classList.toggle('ready', !nearbyScooter.isHijack);
+      } else {
+        ridePromptEl.classList.add('hidden');
+        btnRideTxtEl.textContent = '抢车';
+        btnRideEl.classList.remove('ready', 'hijack');
+      }
+    }
   },
 });
+
+// Wire action buttons (Punch, Hijack/Ride, Horn)
+document.getElementById('btn-punch').addEventListener('click', () => explorer.triggerPunch());
+btnRideEl.addEventListener('click', () => explorer.toggleRideOrHijack());
+ridePromptEl.addEventListener('click', () => explorer.toggleRideOrHijack());
+document.getElementById('btn-horn').addEventListener('click', () => explorer.triggerHorn());
 
 function renderCheckinList() {
   const unlocked = explorer.getUnlockedIds();
@@ -212,7 +251,7 @@ renderCheckinList();
 
 // Street View HUD Buttons
 document.getElementById('enter-street').addEventListener('click', () => {
-  explorer.enter(50, 120, 68, -18);
+  explorer.enter(50.6, 122.1, 36, 96);
 });
 document.getElementById('exit-street').addEventListener('click', () => explorer.exit());
 document.getElementById('toggle-pov').addEventListener('click', () => {
@@ -721,7 +760,7 @@ window.addEventListener('keydown', (e) => {
     selectPreset(Number(e.key) - 1);
   } else if (e.key === 'g' || e.key === 'G') {
     if (explorer.isActive()) explorer.exit();
-    else explorer.enter(50, 120, 68, -18);
+    else explorer.enter(50.6, 122.1, 36, 96);
   } else if (e.key === 'Home') {
     selectPreset(0);
   } else if (e.key === 'l' || e.key === 'L') {
@@ -772,7 +811,7 @@ function animate(now) {
     controls.update();
   }
 
-  updateScene(now);
+  updateScene(now, camera);
   renderer.render(scene, camera);
   updatePins();
   updateHUD();

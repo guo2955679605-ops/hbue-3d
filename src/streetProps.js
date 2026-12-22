@@ -549,7 +549,7 @@ export function buildCampusStudents(scene, roads) {
 
 // --- 5. Collectible Campus Check-In Beacons (10 Iconic HBUE Exploration Spots with Unobstructed Cinematic Framing) ---
 export const CHECKIN_SPOTS = [
-  { id: 'library', name: '藏龙湖图书馆', x: 50, z: 120, lookX: 68, lookZ: -18, hint: '立于藏龙湖南跨湖拱桥之上，图书馆玻璃幕墙倒映碧波。' },
+  { id: 'library', name: '藏龙湖图书馆', x: 36, z: 96, lookX: 68, lookZ: -18, hint: '立于藏龙湖南跨湖拱桥北端，图书馆玻璃幕墙倒映碧波。' },
   { id: 'pavilion', name: '藏龙湖心亭', x: 24, z: -53, lookX: 2, lookZ: -55, hint: '重檐六角朱红亭台，木栈道伸入碧波深处。' },
   { id: 'sakura', name: '樱花大道', x: 112, z: -158, lookX: 152, lookZ: -185, hint: '春日落英缤纷的经院浪漫长廊，粉樱遮天。' },
   { id: 'motto', name: '行政楼与校训石', x: -222, z: -378, lookX: -210, lookZ: -295, hint: '“厚德、博学、经世、济民”八字校训与国旗台巍然矗立。' },

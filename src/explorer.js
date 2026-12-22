@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CAMPUS_DATA } from './campusData.js';
 import { CHECKIN_SPOTS } from './streetProps.js';
+import { createHumanCharacter, createGameSFX } from './characters.js';
 
 export function createCampusExplorer({
   scene,
@@ -9,28 +10,46 @@ export function createCampusExplorer({
   controls,
   worldQuery,
   checkins,
+  sandbox,
   setStreetViewMode,
   onModeChange,
   onCheckinUnlock,
   onStateUpdate,
+  onToast,
 }) {
   let active = false;
-  let thirdPerson = false; // false = 1st-person Google Street View, true = 3rd-person Student RPG Avatar
+  let thirdPerson = true; // Default to stylish 3rd-person campus game view (V toggles 1st-person Street View!)
 
-  // Player state (start right in front of HBUE Library overlooking 藏龙湖 & Pavilion!)
-  const pos = new THREE.Vector3(-8, 0.36, -18);
-  let yaw = -Math.PI * 0.48;   // Looking east-southeast toward Library facade & lake
-  let pitch = 0.05;
+  // Player state (starts on South Bridge with parked e-scooter & lively pedestrians right ahead!)
+  const pos = new THREE.Vector3(50, 2.5, 120);
+  let yaw = 0.14;        // Camera look yaw
+  let pitch = -0.06;
   let targetYaw = yaw;
   let targetPitch = pitch;
+  let avatarYaw = Math.PI; // Facing direction of player body / scooter
   let streetFov = 58;
   let walkCycle = 0;
 
-  // Click-to-walk target (Google Street View style glide)
+  // Combat & Action State
+  let punchTimer = 0;
+  const PUNCH_DUR = 0.30;
+  let punchSide = 1;
+  let punchHitTriggered = false;
+  let camShake = 0;
+
+  // E-Scooter Riding State
+  let currentScooter = null;
+  let scooterSpeed = 0;
+  let scooterSteer = 0;
+  let nearbyScooter = null;
+
+  // Click-to-walk / click-to-ride target (Google Street View style glide)
   let clickTarget = null;
 
   // Keyboard & virtual D-pad input state
   const keys = { w: false, a: false, s: false, d: false, shift: false };
+
+  const sfx = createGameSFX();
 
   // --- 1. Google Street View Glowing Ground Reticle ---
   const reticleGroup = new THREE.Group();
@@ -54,53 +73,35 @@ export function createCampusExplorer({
   reticleGroup.visible = false;
   scene.add(reticleGroup);
 
-  // --- 2. 3rd-Person Playable HBUE Student Avatar ---
-  const avatar = new THREE.Group();
-  const coatMat = new THREE.MeshStandardMaterial({ color: 0x1b4b8a, roughness: 0.65 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.72 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x293548, roughness: 0.8 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf5d0a9, roughness: 0.7 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x1f1c1a, roughness: 0.85 });
-  const bagMat = new THREE.MeshStandardMaterial({ color: 0xd97745, roughness: 0.72 });
+  // --- 2. Detailed Articulated Playable HBUE Hero Character ---
+  const hero = createHumanCharacter({
+    isHero: true,
+    gender: 'male',
+    hairStyle: 4,
+    skinColor: '#f5cfa8',
+    hairColor: 0x1c1816,
+    topColor: 0x1b4b8a,   // Iconic HBUE navy hoodie jacket
+    innerColor: 0xf8fafc, // Crisp white tee
+    pantsColor: 0x263140, // Dark tapered joggers
+    shoeColor: 0xf4f6f9,  // Clean white sneakers
+    bagColor: 0xd97336,   // Warm amber backpack
+    hasBag: true,
+  });
+  hero.root.visible = false;
+  scene.add(hero.root);
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.72, 0.32), coatMat);
-  body.position.y = 1.12;
-  body.castShadow = true;
-  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.34), shirtMat);
-  collar.position.y = 1.24;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), skinMat);
-  head.position.y = 1.72;
-  head.castShadow = true;
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.235, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
-  hair.position.y = 1.75;
-  const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.46, 0.18), bagMat);
-  backpack.position.set(0, 1.16, -0.24);
-  backpack.castShadow = true;
-
-  const armGeo = new THREE.BoxGeometry(0.16, 0.58, 0.16);
-  armGeo.translate(0, -0.26, 0);
-  const armL = new THREE.Mesh(armGeo, coatMat);
-  armL.position.set(-0.37, 1.42, 0);
-  const armR = new THREE.Mesh(armGeo, coatMat);
-  armR.position.set(0.37, 1.42, 0);
-
-  const legGeo = new THREE.BoxGeometry(0.18, 0.74, 0.19);
-  legGeo.translate(0, -0.37, 0);
-  const legL = new THREE.Mesh(legGeo, pantsMat);
-  legL.position.set(-0.14, 0.76, 0);
-  const legR = new THREE.Mesh(legGeo, pantsMat);
-  legR.position.set(0.14, 0.76, 0);
-
-  const shadowDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(0.45, 16),
-    new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.28, depthWrite: false })
-  );
-  shadowDisc.rotation.x = -Math.PI / 2;
-  shadowDisc.position.y = 0.04;
-
-  avatar.add(body, collar, head, hair, backpack, armL, armR, legL, legR, shadowDisc);
-  avatar.visible = false;
-  scene.add(avatar);
+  // Stylized Punch Air-Slash Arc VFX attached in front of Hero
+  const slashMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const slashArc = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.92, 18, 1, -0.8, 1.6), slashMat);
+  slashArc.rotation.x = Math.PI / 2;
+  slashArc.position.set(0, 1.25, 0.72);
+  hero.root.add(slashArc);
 
   // --- 3. Collectible Check-In Progress (persisted in localStorage) ---
   const STORAGE_KEY = 'hbue_3d_checkins_v1';
@@ -132,12 +133,117 @@ export function createCampusExplorer({
         unlockedIds.add(spot.id);
         checkins.markFound(spot.id);
         saveCheckins();
+        sfx.playChime();
         if (onCheckinUnlock) onCheckinUnlock(spot, unlockedIds.size, CHECKIN_SPOTS.length);
       }
     }
   }
 
-  // --- 4. Real-Time Canvas 2D Minimap Renderer (with Click-to-Teleport!) ---
+  // --- 4. Combat, Hijacking, Riding & Horn Actions ---
+  function triggerPunch() {
+    if (!active || currentScooter || punchTimer > 0.08) return;
+    punchTimer = PUNCH_DUR;
+    punchSide = -punchSide;
+    punchHitTriggered = false;
+    clickTarget = null;
+    // Snap hero facing forward toward camera look direction when throwing punch
+    avatarYaw = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));
+    sfx.playSwing();
+  }
+
+  function triggerHorn() {
+    if (!active) return;
+    sfx.playHorn();
+    if (sandbox) {
+      sandbox.honkAt(pos.x, pos.z, 16);
+    }
+  }
+
+  function toggleRideOrHijack() {
+    if (!active || !sandbox) return;
+    if (currentScooter) {
+      // Dismount gracefully beside scooter!
+      const sc = currentScooter;
+      sc.meshObj.seatMount.remove(hero.root);
+      scene.add(hero.root);
+      hero.root.position.set(0, 0, 0);
+      hero.root.rotation.set(0, 0, 0);
+      hero.shadow.visible = true;
+
+      sandbox.releaseScooter(sc, pos.x, pos.y, pos.z, avatarYaw);
+      // Step hero cleanly 1.3m to left side of scooter
+      const sideX = pos.x - Math.cos(avatarYaw) * 1.35;
+      const sideZ = pos.z + Math.sin(avatarYaw) * 1.35;
+      if (worldQuery.canStandAt(sideX, sideZ)) {
+        pos.x = sideX;
+        pos.z = sideZ;
+      }
+      currentScooter = null;
+      scooterSpeed = 0;
+      scooterSteer = 0;
+      clickTarget = null;
+      hero.root.visible = thirdPerson;
+      if (onStateUpdate) notifyState();
+      if (onToast) onToast('🚶 已停好电动车，继续步行漫游');
+      return;
+    }
+
+    // Look for nearest scooter (parked OR ridden by NPC!)
+    const target = sandbox.findNearestScooter(pos.x, pos.z, 6.8);
+    if (!target) {
+      if (onToast) onToast('🛵 附近没有电动车，走近路边或追上骑车路人按 F 抢车！');
+      return;
+    }
+
+    const { scooter, wasHijack } = sandbox.claimScooter(target, pos.x, pos.z);
+    currentScooter = scooter;
+    pos.set(scooter.x, scooter.y, scooter.z);
+    avatarYaw = scooter.yaw;
+    scooterSpeed = wasHijack ? 4.0 : 0;
+    clickTarget = null;
+
+    // Seat Hero cleanly onto scooter's seatMount
+    scene.remove(hero.root);
+    scooter.meshObj.seatMount.add(hero.root);
+    hero.root.position.set(0, 0, 0);
+    hero.root.rotation.set(0, 0, 0);
+    hero.shadow.visible = false;
+    hero.setPose('sit', 0);
+    hero.root.visible = true; // Always show seated rider on scooter!
+
+    // Auto-switch to cool 3rd-person chase camera when riding an e-scooter
+    if (!thirdPerson) thirdPerson = true;
+
+    // Align camera nicely behind scooter
+    targetYaw = yaw = Math.atan2(-Math.sin(avatarYaw), -Math.cos(avatarYaw));
+    targetPitch = -0.10;
+
+    if (wasHijack) {
+      sfx.playBonk();
+      camShake = 0.25;
+      if (onToast) onToast('⚡ 成功抢到小电驴！W加速 · A/D转向 · Shift涡轮 · E按喇叭 · F下车');
+    } else {
+      sfx.playChime();
+      if (onToast) onToast('🛵 骑上校园小电驴！W加速 · A/D压弯 · Shift极速飙车 · E按喇叭');
+    }
+    notifyState();
+  }
+
+  function notifyState() {
+    if (onStateUpdate) {
+      onStateUpdate({
+        active,
+        thirdPerson,
+        riding: Boolean(currentScooter),
+        speedKmh: Math.round(Math.abs(scooterSpeed) * 3.6),
+        nearbyScooter: nearbyScooter
+          ? { isHijack: Boolean(nearbyScooter.rider) }
+          : null,
+      });
+    }
+  }
+
+  // --- 5. Real-Time Canvas 2D Minimap Renderer (with Scooters & Click-to-Teleport!) ---
   const minimapCanvas = document.getElementById('minimap-canvas');
   const mctx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
   let minimapBase = null;
@@ -152,11 +258,9 @@ export function createCampusExplorer({
     const D = worldQuery.slabD;
     const toPx = (x, z) => [((x / W) + 0.5) * size, ((z / D) + 0.5) * size];
 
-    // Background lawn
     ctx.fillStyle = '#c8d9b4';
     ctx.fillRect(0, 0, size, size);
 
-    // Waters
     ctx.fillStyle = '#489bb8';
     for (const w of CAMPUS_DATA.waters) {
       if (w.p.length < 3) continue;
@@ -171,7 +275,6 @@ export function createCampusExplorer({
       ctx.fill();
     }
 
-    // Roads
     ctx.strokeStyle = 'rgba(110, 118, 128, 0.72)';
     for (const rd of CAMPUS_DATA.roads) {
       if (rd.p.length < 2) continue;
@@ -186,7 +289,6 @@ export function createCampusExplorer({
       ctx.stroke();
     }
 
-    // Tracks
     ctx.fillStyle = '#cc5d48';
     for (const tr of CAMPUS_DATA.tracks) {
       if (tr.p.length < 3) continue;
@@ -201,7 +303,6 @@ export function createCampusExplorer({
       ctx.fill();
     }
 
-    // Buildings
     for (const b of CAMPUS_DATA.buildings) {
       if (b.p.length < 3) continue;
       ctx.fillStyle = b.c === 'library' ? '#1b4b8a' : b.c === 'dorm' ? '#c86649' : b.c === 'admin' ? '#8c4536' : '#808892';
@@ -229,6 +330,18 @@ export function createCampusExplorer({
     mctx.clearRect(0, 0, size, size);
     mctx.drawImage(minimapBase, 0, 0);
 
+    // Draw campus e-scooters as cute bright green dots so players can spot rides easily!
+    if (sandbox) {
+      mctx.fillStyle = '#10b981';
+      for (const sc of sandbox.scooters) {
+        if (sc.playerOwned) continue;
+        const [sx, sy] = toPx(sc.x, sc.z);
+        mctx.beginPath();
+        mctx.arc(sx, sy, 2.0, 0, Math.PI * 2);
+        mctx.fill();
+      }
+    }
+
     // Draw check-in spot dots
     for (const sp of CHECKIN_SPOTS) {
       const [sx, sy] = toPx(sp.x, sp.z);
@@ -242,21 +355,20 @@ export function createCampusExplorer({
       mctx.stroke();
     }
 
-    // Draw player FOV cone & position marker
+    // Player FOV cone & marker
     const [px, py] = toPx(pos.x, pos.z);
-    // In Three.js camera looks along (-sin(yaw), 0, -cos(yaw))
     const dirX = -Math.sin(yaw);
     const dirZ = -Math.cos(yaw);
     const angle = Math.atan2(dirZ, dirX);
 
-    mctx.fillStyle = 'rgba(27, 75, 138, 0.28)';
+    mctx.fillStyle = currentScooter ? 'rgba(16, 185, 129, 0.30)' : 'rgba(27, 75, 138, 0.28)';
     mctx.beginPath();
     mctx.moveTo(px, py);
     mctx.arc(px, py, 20, angle - 0.52, angle + 0.52);
     mctx.closePath();
     mctx.fill();
 
-    mctx.fillStyle = '#2563eb';
+    mctx.fillStyle = currentScooter ? '#10b981' : '#2563eb';
     mctx.beginPath();
     mctx.arc(px, py, 4.6, 0, Math.PI * 2);
     mctx.fill();
@@ -265,7 +377,6 @@ export function createCampusExplorer({
     mctx.stroke();
   }
 
-  // Click on minimap to instantly drop anywhere on campus!
   if (minimapCanvas) {
     minimapCanvas.addEventListener('click', (e) => {
       if (!active) return;
@@ -278,7 +389,7 @@ export function createCampusExplorer({
     });
   }
 
-  // --- 5. Pointer Drag 360° Look + Street View Ground Click-to-Move ---
+  // --- 6. Pointer Drag 360° Look + Ground Click-to-Move ---
   const raycaster = new THREE.Raycaster();
   const mouse = new THREE.Vector2();
   const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.36);
@@ -304,10 +415,20 @@ export function createCampusExplorer({
 
   canvas.addEventListener('pointerdown', (e) => {
     if (!active) return;
+    if (e.button === 2) {
+      // Right-click in Street View throws a quick punch (or honks on scooter)!
+      if (currentScooter) triggerHorn();
+      else triggerPunch();
+      return;
+    }
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     dragging = true;
     downX = lastX = e.clientX;
     downY = lastY = e.clientY;
+  });
+
+  canvas.addEventListener('contextmenu', (e) => {
+    if (active) e.preventDefault();
   });
 
   window.addEventListener('pointermove', (e) => {
@@ -317,9 +438,8 @@ export function createCampusExplorer({
       const dy = e.clientY - lastY;
       lastX = e.clientX;
       lastY = e.clientY;
-      // Street View natural drag-to-look sensitivity
-      targetYaw += dx * 0.0042;
-      targetPitch = Math.max(-0.55, Math.min(0.88, targetPitch + dy * 0.0036));
+      targetYaw -= dx * 0.0044;
+      targetPitch = Math.max(-0.55, Math.min(0.75, targetPitch - dy * 0.0036));
       reticleGroup.visible = false;
     } else if (e.target === canvas) {
       const gp = pickGroundPoint(e.clientX, e.clientY);
@@ -350,14 +470,14 @@ export function createCampusExplorer({
     (e) => {
       if (!active) return;
       e.preventDefault();
-      streetFov = Math.max(30, Math.min(72, streetFov + e.deltaY * 0.028));
+      streetFov = Math.max(32, Math.min(74, streetFov + e.deltaY * 0.028));
       camera.fov = streetFov;
       camera.updateProjectionMatrix();
     },
     { passive: false }
   );
 
-  // Keyboard WASD / Arrows
+  // Keyboard Game Controls: WASD/Arrows, Shift Sprint/Turbo, Space/J Punch, F Hijack/Mount, E Horn, V POV
   window.addEventListener('keydown', (e) => {
     if (!active) return;
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
@@ -368,6 +488,13 @@ export function createCampusExplorer({
     if (k === 'd' || k === 'arrowright') { keys.d = true; clickTarget = null; }
     if (k === 'shift') keys.shift = true;
     if (k === 'v') setThirdPerson(!thirdPerson);
+    if (k === 'f') toggleRideOrHijack();
+    if (k === 'e') triggerHorn();
+    if (k === 'j' || e.code === 'Space') {
+      if (e.code === 'Space') e.preventDefault();
+      if (currentScooter) triggerHorn();
+      else triggerPunch();
+    }
   });
 
   window.addEventListener('keyup', (e) => {
@@ -379,51 +506,66 @@ export function createCampusExplorer({
     if (k === 'shift') keys.shift = false;
   });
 
-  // --- 6. Mode Control & Teleport Helpers ---
+  // --- 7. Mode Control & Teleport Helpers ---
   function teleportTo(x, z, lookAtX = null, lookAtZ = null) {
     const safe = worldQuery.findNearestSafeSpot(x, z);
     pos.set(safe.x, worldQuery.getGroundY(safe.x, safe.z), safe.z);
     clickTarget = null;
+    scooterSpeed = 0;
     if (lookAtX !== null && lookAtZ !== null) {
       const dx = lookAtX - pos.x;
       const dz = lookAtZ - pos.z;
       if (Math.hypot(dx, dz) > 0.5) {
         yaw = targetYaw = Math.atan2(-dx, -dz);
-        pitch = targetPitch = 0.08;
+        avatarYaw = Math.atan2(dx, dz);
+        pitch = targetPitch = thirdPerson ? -0.06 : 0.06;
       }
+    }
+    if (currentScooter) {
+      currentScooter.x = pos.x;
+      currentScooter.y = pos.y;
+      currentScooter.z = pos.z;
+      currentScooter.yaw = avatarYaw;
+      currentScooter.meshObj.root.position.copy(pos);
+      currentScooter.meshObj.root.rotation.y = avatarYaw;
     }
     checkSpotProximity();
   }
 
   function setThirdPerson(flag) {
     thirdPerson = flag;
-    avatar.visible = active && thirdPerson;
-    if (onStateUpdate) onStateUpdate({ active, thirdPerson });
+    if (currentScooter) {
+      hero.root.visible = true;
+    } else {
+      hero.root.visible = active && thirdPerson;
+    }
+    notifyState();
   }
 
-  function enter(x = 50, z = 120, lookAtX = 68, lookAtZ = -18) {
+  function enter(x = 50.6, z = 122.1, lookAtX = 36, lookAtZ = 96) {
     if (!minimapBase) buildMinimapStaticBase();
     active = true;
     controls.enabled = false;
     controls.autoRotate = false;
-    camera.near = 0.35;
+    camera.near = 0.25;
     camera.fov = streetFov;
     camera.updateProjectionMatrix();
     setStreetViewMode(true);
     teleportTo(x, z, lookAtX, lookAtZ);
-    avatar.visible = thirdPerson;
+    hero.root.visible = thirdPerson || Boolean(currentScooter);
     document.body.classList.add('street-mode');
     if (onModeChange) onModeChange(true);
-    if (onStateUpdate) onStateUpdate({ active, thirdPerson });
+    notifyState();
   }
 
   function exit() {
     if (!active) return;
+    if (currentScooter) toggleRideOrHijack();
     active = false;
     dragging = false;
     clickTarget = null;
     reticleGroup.visible = false;
-    avatar.visible = false;
+    hero.root.visible = false;
     keys.w = keys.a = keys.s = keys.d = keys.shift = false;
     camera.near = 8;
     camera.fov = 35;
@@ -432,7 +574,7 @@ export function createCampusExplorer({
     setStreetViewMode(false);
     document.body.classList.remove('street-mode');
     if (onModeChange) onModeChange(false);
-    if (onStateUpdate) onStateUpdate({ active, thirdPerson });
+    notifyState();
   }
 
   function setVirtualKey(key, pressed) {
@@ -442,119 +584,231 @@ export function createCampusExplorer({
     }
   }
 
-  // --- 7. Per-Frame Walking Physics, Bridge Height & Camera Rig ---
+  // --- 8. Per-Frame Walking, Punching, E-Scooter Driving Physics & Camera ---
+  let uiTick = 0;
+
   function update(dt, sec) {
     if (!active) return;
 
-    // Smooth look interpolation
     yaw += (targetYaw - yaw) * Math.min(1, dt * 14);
     pitch += (targetPitch - pitch) * Math.min(1, dt * 14);
+    if (camShake > 0) camShake = Math.max(0, camShake - dt * 1.4);
 
-    // Compute movement vector
-    let moveX = 0;
-    let moveZ = 0;
-    const forwardX = -Math.sin(yaw);
-    const forwardZ = -Math.cos(yaw);
-    const rightX = Math.cos(yaw);
-    const rightZ = -Math.sin(yaw);
-
-    if (keys.w) { moveX += forwardX; moveZ += forwardZ; }
-    if (keys.s) { moveX -= forwardX; moveZ -= forwardZ; }
-    if (keys.d) { moveX += rightX; moveZ += rightZ; }
-    if (keys.a) { moveX -= rightX; moveZ -= rightZ; }
-
-    let speed = keys.shift ? 26.0 : 12.5;
-    let isMoving = false;
-
-    if (moveX !== 0 || moveZ !== 0) {
-      const mlen = Math.hypot(moveX, moveZ);
-      moveX /= mlen;
-      moveZ /= mlen;
-      isMoving = true;
-    } else if (clickTarget) {
-      const dx = clickTarget.x - pos.x;
-      const dz = clickTarget.z - pos.z;
-      const d = Math.hypot(dx, dz);
-      if (d < 1.2) {
-        clickTarget = null;
-      } else {
-        moveX = dx / d;
-        moveZ = dz / d;
-        speed = Math.min(24.0, Math.max(10.0, d * 1.4));
-        isMoving = true;
-      }
+    // Check nearby hijackable/rideable scooters for HUD prompt
+    const prevNearby = nearbyScooter;
+    nearbyScooter = !currentScooter && sandbox ? sandbox.findNearestScooter(pos.x, pos.z, 6.8) : null;
+    uiTick += dt;
+    if (nearbyScooter !== prevNearby || (currentScooter && uiTick > 0.12)) {
+      uiTick = 0;
+      notifyState();
     }
 
-    if (isMoving) {
-      const stepX = moveX * speed * dt;
-      const stepZ = moveZ * speed * dt;
-      const nx = pos.x + stepX;
-      const nz = pos.z + stepZ;
-      let movedAny = false;
+    // --- Branch A: Riding an E-Scooter ("小电驴飙车物理") ---
+    if (currentScooter) {
+      const maxFwd = keys.shift ? 36.0 : 21.0;
+      const accel = keys.shift ? 26.0 : 16.5;
+
+      // Click-to-ride auto steering if user clicked a ground point
+      if (clickTarget && !keys.w && !keys.s && !keys.a && !keys.d) {
+        const dx = clickTarget.x - pos.x;
+        const dz = clickTarget.z - pos.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 2.2) {
+          clickTarget = null;
+          scooterSpeed *= 0.6;
+        } else {
+          const wantYaw = Math.atan2(dx, dz);
+          let diff = wantYaw - avatarYaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          avatarYaw += Math.max(-3.0 * dt, Math.min(3.0 * dt, diff * 4.5 * dt));
+          scooterSteer = Math.max(-1, Math.min(1, diff * 1.5));
+          scooterSpeed = Math.min(19.0, scooterSpeed + 14 * dt);
+        }
+      } else {
+        // Manual GTA-style e-scooter controls
+        if (keys.w) {
+          scooterSpeed = Math.min(maxFwd, scooterSpeed + accel * dt);
+        } else if (keys.s) {
+          scooterSpeed = Math.max(-6.5, scooterSpeed - 24.0 * dt);
+        } else {
+          // Smooth electric regenerative coasting drag
+          scooterSpeed *= Math.pow(0.22, dt);
+          if (Math.abs(scooterSpeed) < 0.15) scooterSpeed = 0;
+        }
+
+        const steerInput = (keys.a ? 1 : 0) - (keys.d ? 1 : 0);
+        scooterSteer += (steerInput - scooterSteer) * Math.min(1, dt * 10);
+        if (Math.abs(scooterSpeed) > 0.35) {
+          const turnRate = (scooterSpeed >= 0 ? 1 : -1) * 2.25 * Math.min(1, Math.abs(scooterSpeed) / 6.5);
+          avatarYaw += scooterSteer * turnRate * dt;
+          // Gently follow behind scooter with chase camera when player isn't manually dragging
+          if (!dragging) {
+            const behindCamYaw = Math.atan2(-Math.sin(avatarYaw), -Math.cos(avatarYaw));
+            let cdiff = behindCamYaw - targetYaw;
+            while (cdiff > Math.PI) cdiff -= Math.PI * 2;
+            while (cdiff < -Math.PI) cdiff += Math.PI * 2;
+            targetYaw += cdiff * Math.min(1, dt * 2.6);
+          }
+        }
+      }
+
+      const vx = Math.sin(avatarYaw) * scooterSpeed;
+      const vz = Math.cos(avatarYaw) * scooterSpeed;
+      const nx = pos.x + vx * dt;
+      const nz = pos.z + vz * dt;
       if (worldQuery.canStandAt(nx, nz)) {
         pos.x = nx;
         pos.z = nz;
-        movedAny = true;
       } else {
-        // Smooth sliding collision along walls/shores
-        if (worldQuery.canStandAt(nx, pos.z)) { pos.x = nx; movedAny = true; }
-        if (worldQuery.canStandAt(pos.x, nz)) { pos.z = nz; movedAny = true; }
-      }
-      if (!movedAny) {
+        let slid = false;
+        if (worldQuery.canStandAt(nx, pos.z)) { pos.x = nx; slid = true; }
+        if (worldQuery.canStandAt(pos.x, nz)) { pos.z = nz; slid = true; }
+        scooterSpeed *= slid ? 0.65 : -0.25;
         clickTarget = null;
-      } else {
-        walkCycle += dt * (speed > 18 ? 13.5 : 8.5);
-        checkSpotProximity();
       }
-    }
 
-    // Smooth ground/bridge elevation tracking
-    const targetY = worldQuery.getGroundY(pos.x, pos.z);
-    pos.y += (targetY - pos.y) * Math.min(1, dt * 12);
+      // Check comic bumper collision against pedestrians
+      if (sandbox) {
+        const bumped = sandbox.checkScooterBump(pos.x, pos.z, vx, vz, Math.abs(scooterSpeed));
+        if (bumped > 0) {
+          sfx.playBonk();
+          camShake = 0.22;
+        }
+      }
 
-    // Animate 3rd-person HBUE student avatar
-    avatar.position.copy(pos);
-    if (isMoving) {
-      const faceYaw = Math.atan2(moveX, moveZ);
-      // Smoothly turn avatar toward walking direction
-      let diff = faceYaw - avatar.rotation.y;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      avatar.rotation.y += diff * Math.min(1, dt * 12);
+      const targetY = worldQuery.getGroundY(pos.x, pos.z);
+      pos.y += (targetY - pos.y) * Math.min(1, dt * 14);
+      checkSpotProximity();
 
-      const swing = Math.sin(walkCycle) * 0.62;
-      legL.rotation.x = swing;
-      legR.rotation.x = -swing;
-      armL.rotation.x = -swing * 0.75;
-      armR.rotation.x = swing * 0.75;
-      body.position.y = 1.12 + Math.abs(Math.sin(walkCycle)) * 0.06;
+      // Update scooter visuals (position, heading, stylish lean into corners, wheel spin!)
+      currentScooter.x = pos.x;
+      currentScooter.y = pos.y;
+      currentScooter.z = pos.z;
+      currentScooter.yaw = avatarYaw;
+      currentScooter.meshObj.root.position.copy(pos);
+      currentScooter.meshObj.root.rotation.y = avatarYaw;
+      currentScooter.meshObj.bodyTilt.rotation.z = -scooterSteer * Math.min(0.28, Math.abs(scooterSpeed) * 0.015);
+      currentScooter.meshObj.stemGroup.rotation.y = scooterSteer * 0.38;
+      const wheelSpin = scooterSpeed * dt * 3.2;
+      currentScooter.meshObj.frontWheel.rotation.x += wheelSpin;
+      currentScooter.meshObj.rearWheel.rotation.x += wheelSpin;
+      hero.setPose('sit', sec);
     } else {
-      legL.rotation.x *= 0.82;
-      legR.rotation.x *= 0.82;
-      armL.rotation.x *= 0.82;
-      armR.rotation.x *= 0.82;
+      // --- Branch B: On-Foot Walking, Sprinting & Melee Punching ---
+      let moveX = 0;
+      let moveZ = 0;
+      const forwardX = -Math.sin(yaw);
+      const forwardZ = -Math.cos(yaw);
+      const rightX = Math.cos(yaw);
+      const rightZ = -Math.sin(yaw);
+
+      if (keys.w) { moveX += forwardX; moveZ += forwardZ; }
+      if (keys.s) { moveX -= forwardX; moveZ -= forwardZ; }
+      if (keys.d) { moveX += rightX; moveZ += rightZ; }
+      if (keys.a) { moveX -= rightX; moveZ -= rightZ; }
+
+      let speed = keys.shift ? 11.5 : 5.6;
+      let isMoving = false;
+
+      if (moveX !== 0 || moveZ !== 0) {
+        const mlen = Math.hypot(moveX, moveZ);
+        moveX /= mlen;
+        moveZ /= mlen;
+        isMoving = true;
+      } else if (clickTarget) {
+        const dx = clickTarget.x - pos.x;
+        const dz = clickTarget.z - pos.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 1.1) {
+          clickTarget = null;
+        } else {
+          moveX = dx / d;
+          moveZ = dz / d;
+          speed = Math.min(13.5, Math.max(6.2, d * 1.1));
+          isMoving = true;
+        }
+      }
+
+      if (isMoving) {
+        const nx = pos.x + moveX * speed * dt;
+        const nz = pos.z + moveZ * speed * dt;
+        let movedAny = false;
+        if (worldQuery.canStandAt(nx, nz)) {
+          pos.x = nx;
+          pos.z = nz;
+          movedAny = true;
+        } else {
+          if (worldQuery.canStandAt(nx, pos.z)) { pos.x = nx; movedAny = true; }
+          if (worldQuery.canStandAt(pos.x, nz)) { pos.z = nz; movedAny = true; }
+        }
+        if (!movedAny) {
+          clickTarget = null;
+        } else {
+          walkCycle += dt * (speed > 8.5 ? 12.0 : 8.2);
+          checkSpotProximity();
+        }
+        if (punchTimer <= 0) {
+          const wantYaw = Math.atan2(moveX, moveZ);
+          let diff = wantYaw - avatarYaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          avatarYaw += diff * Math.min(1, dt * 13);
+        }
+      }
+
+      // Punch timer & hit window
+      let punchProg = 0;
+      if (punchTimer > 0) {
+        punchTimer = Math.max(0, punchTimer - dt);
+        punchProg = 1 - punchTimer / PUNCH_DUR;
+        // Impact frame right around 35% of swing!
+        if (!punchHitTriggered && punchProg >= 0.28) {
+          punchHitTriggered = true;
+          if (sandbox) {
+            const hits = sandbox.punchArea(pos.x, pos.z, Math.sin(avatarYaw), Math.cos(avatarYaw), 3.5);
+            if (hits > 0) {
+              sfx.playBonk();
+              camShake = 0.24;
+            }
+          }
+        }
+        slashMat.opacity = Math.sin(punchProg * Math.PI) * 0.72;
+        slashArc.rotation.z = punchSide * (punchProg - 0.5) * 2.2;
+      } else {
+        slashMat.opacity = 0;
+      }
+
+      const targetY = worldQuery.getGroundY(pos.x, pos.z);
+      pos.y += (targetY - pos.y) * Math.min(1, dt * 12);
+
+      hero.root.position.copy(pos);
+      hero.root.rotation.y = avatarYaw;
+      const poseMode = isMoving ? (speed > 8.5 ? 'run' : 'walk') : 'idle';
+      hero.setPose(poseMode, isMoving ? walkCycle : sec, punchProg, punchSide);
     }
 
-    // Update Camera Rig (1st-person Street View vs 3rd-person Student RPG)
+    // --- Update Camera Rig (1st-person Street View vs 3rd-person Chase Camera) ---
     const lookDirX = -Math.sin(yaw) * Math.cos(pitch);
     const lookDirY = Math.sin(pitch);
     const lookDirZ = -Math.cos(yaw) * Math.cos(pitch);
+    const shakeX = camShake > 0 ? (Math.random() - 0.5) * camShake * 0.65 : 0;
+    const shakeY = camShake > 0 ? (Math.random() - 0.5) * camShake * 0.65 : 0;
 
-    if (thirdPerson) {
-      const camDist = 9.5;
-      const desiredX = pos.x - lookDirX * camDist;
+    if (thirdPerson || currentScooter) {
+      const camDist = currentScooter ? 6.8 + Math.min(2.6, Math.abs(scooterSpeed) * 0.08) : 5.4;
+      const desiredX = pos.x - lookDirX * camDist + shakeX;
       const desiredZ = pos.z - lookDirZ * camDist;
-      const desiredY = Math.max(pos.y + 1.8, pos.y + 3.2 - lookDirY * camDist * 0.75);
+      const desiredY = Math.max(pos.y + 1.35, pos.y + 2.35 - lookDirY * camDist * 0.72 + shakeY);
       camera.position.set(desiredX, desiredY, desiredZ);
-      camera.lookAt(pos.x + lookDirX * 14, pos.y + 2.1 + lookDirY * 8, pos.z + lookDirZ * 14);
+      camera.lookAt(pos.x + lookDirX * 12, pos.y + 1.55 + lookDirY * 7, pos.z + lookDirZ * 12);
     } else {
-      const bob = isMoving ? Math.sin(walkCycle * 2) * 0.08 : Math.sin(sec * 1.6) * 0.015;
-      const eyeY = pos.y + 2.15 + bob;
-      camera.position.set(pos.x, eyeY, pos.z);
+      const bob = Math.sin(walkCycle * 2) * 0.05;
+      const eyeY = pos.y + 1.66 + bob + shakeY;
+      camera.position.set(pos.x + shakeX, eyeY, pos.z);
       camera.lookAt(pos.x + lookDirX * 40, eyeY + lookDirY * 40, pos.z + lookDirZ * 40);
     }
 
-    // Pulse ground reticle slightly
     if (reticleGroup.visible) {
       const s = 1.0 + Math.sin(sec * 4.5) * 0.07;
       reticleGroup.scale.set(s, 1, s);
@@ -569,9 +823,13 @@ export function createCampusExplorer({
     teleportTo,
     setThirdPerson,
     setVirtualKey,
+    triggerPunch,
+    triggerHorn,
+    toggleRideOrHijack,
     update,
     isActive: () => active,
     isThirdPerson: () => thirdPerson,
+    isRiding: () => Boolean(currentScooter),
     getPosition: () => pos,
     getYaw: () => yaw,
     getUnlockedIds: () => unlockedIds,

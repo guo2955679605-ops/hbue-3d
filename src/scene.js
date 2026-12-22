@@ -33,9 +33,9 @@ import {
   buildSkyAndHorizon,
   buildStreetFurniture,
   buildBuildingEntrances,
-  buildCampusStudents,
   buildCheckinBeacons,
 } from './streetProps.js';
+import { buildSandboxPopulation } from './sandboxNPC.js';
 
 function shapeFromPts(pts) {
   const shape = new THREE.Shape();
@@ -590,7 +590,7 @@ export function buildCampusScene(scene, renderer) {
         dx: x2 - x1,
         dz: z2 - z1,
         len,
-        halfW: br.w * 0.5 + 1.8,
+        halfW: Math.max(1.8, br.w * 0.5 - 0.85),
         archLift: Math.min(2.6, len * 0.045),
       });
     }
@@ -1231,10 +1231,9 @@ export function buildCampusScene(scene, renderer) {
     });
   }
 
-  // --- 12b. Street-Level Micro Props, Building Entrances, Strolling Students & Check-in Beacons ---
+  // --- 12b. Street-Level Micro Props, Building Entrances & Check-in Beacons ---
   buildStreetFurniture(scene, { roadSegList, waterEdgeSamples, buildings, isBlocked, isOnRoad });
   buildBuildingEntrances(scene, buildings, { nightGlowList });
-  const { updateStudents } = buildCampusStudents(scene, roads);
   const checkins = buildCheckinBeacons(scene);
 
   // --- 12c. Ground-Level Collision & Bridge Elevation Query Engine (for Street View Game) ---
@@ -1314,6 +1313,9 @@ export function buildCampusScene(scene, renderer) {
     slabD: D,
     groundPlaneMesh: slabMesh,
   };
+
+  // --- 12d. 96 Articulated Campus Pedestrians & 28 Rideable/Hijackable E-Scooters ---
+  const sandbox = buildSandboxPopulation(scene, { roads, worldQuery, nightGlowList });
 
   function setStreetViewMode(active) {
     isStreetView = active;
@@ -1476,7 +1478,7 @@ export function buildCampusScene(scene, renderer) {
 
   // --- 15. Per-Frame Living Campus Animation ---
   let lastTime = 0;
-  function updateScene(now) {
+  function updateScene(now, activeCamera = null) {
     const dt = Math.min(0.05, lastTime ? (now - lastTime) * 0.001 : 0.016);
     lastTime = now;
     const sec = now * 0.001;
@@ -1557,9 +1559,9 @@ export function buildCampusScene(scene, renderer) {
       selRingMat.opacity = 0.55 + Math.sin(sec * 3.5) * 0.25;
     }
 
-    // 7. Street-level living world animations (sky clouds, walking students, check-in beacons)
+    // 7. Street-level living world animations (sky clouds, 96 NPCs & 28 e-scooters, check-in beacons)
     updateSky(dt);
-    updateStudents(dt, sec);
+    if (activeCamera) sandbox.update(dt, sec, activeCamera, isStreetView);
     checkins.updateBeacons(sec);
   }
 
@@ -1572,5 +1574,6 @@ export function buildCampusScene(scene, renderer) {
     highlightBuilding,
     worldQuery,
     checkins,
+    sandbox,
   };
 }
