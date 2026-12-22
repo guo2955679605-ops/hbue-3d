@@ -59,6 +59,7 @@ body[data-light="3"] {
   height: 100%;
   display: block;
   cursor: grab;
+  touch-action: none;
 }
 #campus:active {
   cursor: grabbing;
@@ -2199,4 +2200,439 @@ body.photo-filter-cinema #campus { filter: contrast(1.12) saturate(0.92) hue-rot
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--ink);
+}
+
+/* =========================================================
+   Wardrobe Tabs, Avatar Customizer & Auto-Save Footer
+   ========================================================= */
+.wardrobe-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.wtab-btn {
+  flex: 1;
+  appearance: none;
+  border: 1px solid rgba(100, 116, 139, 0.24);
+  background: rgba(100, 116, 139, 0.06);
+  color: var(--ink);
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.wtab-btn.active,
+.wtab-btn:hover {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+.custom-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.custom-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.custom-group label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.custom-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cchip {
+  appearance: none;
+  border: 1px solid rgba(100, 116, 139, 0.24);
+  background: rgba(100, 116, 139, 0.06);
+  color: var(--ink);
+  padding: 6px 11px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.cchip.active,
+.cchip:hover {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+.swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.cswatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(100, 116, 139, 0.26);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.cswatch.active {
+  border-color: var(--accent);
+  transform: scale(1.16);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.24);
+}
+.save-footer {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(100, 116, 139, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* =========================================================
+   360° Analog Virtual Joystick, Hover Touch Pad & Mobile HUD
+   ========================================================= */
+.mobile-hud-toggle,
+.lstat-mobile-head {
+  display: none;
+}
+
+.vjoy {
+  display: none;
+  position: fixed;
+  left: 16px;
+  bottom: 78px;
+  z-index: 25;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.24);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.26);
+  pointer-events: auto;
+  touch-action: none;
+  align-items: center;
+  justify-content: center;
+}
+.vjoy-ring {
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+}
+.vjoy-knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #ffffff 0%, #dbeafe 55%, #60a5fa 100%);
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.36);
+  pointer-events: none;
+  will-change: transform;
+}
+.vjoy.sprint {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.32), 0 10px 28px rgba(14, 165, 233, 0.35);
+}
+.vjoy.sprint .vjoy-knob {
+  background: radial-gradient(circle at 32% 30%, #ffffff 0%, #bae6fd 45%, #0284c7 100%);
+}
+.vjoy-hint {
+  position: absolute;
+  bottom: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 4px rgba(15, 23, 42, 0.72);
+  pointer-events: none;
+}
+
+.hover-touch-pad {
+  position: fixed;
+  right: 20px;
+  bottom: 186px;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+}
+.hover-touch-pad.hidden { display: none; }
+.hover-tbtn {
+  appearance: none;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(56, 189, 248, 0.72);
+  background: rgba(15, 23, 42, 0.76);
+  backdrop-filter: blur(12px);
+  color: #ffffff;
+  font-size: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+  touch-action: none;
+  box-shadow: 0 8px 22px rgba(14, 165, 233, 0.34);
+}
+.hover-tbtn span {
+  font-size: 10px;
+  font-weight: 700;
+}
+.hover-tbtn.pressed,
+.hover-tbtn:active {
+  background: #0284c7;
+  transform: scale(0.93);
+}
+
+/* Deep Mobile / Touch Screen Responsive Layout (390px - 820px) */
+@media (max-width: 820px), (pointer: coarse) {
+  .vjoy {
+    display: flex;
+  }
+  .dpad {
+    display: none !important;
+  }
+}
+
+@media (max-width: 1120px) {
+  header.brand .divider,
+  header.brand .sub {
+    display: none;
+  }
+}
+
+@media (max-width: 820px) {
+  header.brand {
+    top: 10px;
+    left: 10px;
+    padding: 5px 8px;
+    gap: 5px;
+  }
+  header.brand .crest svg {
+    width: 24px;
+    height: 24px;
+  }
+  .brand-text h1 {
+    font-size: 13px;
+  }
+  .brand-text .en,
+  header.brand .divider,
+  header.brand .sub {
+    display: none;
+  }
+
+  .tools {
+    top: 10px;
+    right: 10px;
+    gap: 5px;
+    max-width: calc(100vw - 144px);
+    overflow-x: auto;
+  }
+  body.street-mode .rail {
+    display: none;
+  }
+  .tools::-webkit-scrollbar { display: none; }
+  .tool-btn {
+    padding: 6px 7px;
+  }
+  .find-btn span,
+  .hide-mobile,
+  #labels,
+  #spin {
+    display: none;
+  }
+
+  /* Compact top-left Check-in + Collapsible Status Pill */
+  .checkin-bar {
+    top: 56px;
+    left: 10px;
+  }
+  .checkin-pill {
+    padding: 6px 11px;
+    font-size: 11.5px;
+    gap: 5px;
+  }
+
+  .mobile-hud-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    position: fixed;
+    top: 94px;
+    left: 10px;
+    z-index: 25;
+    pointer-events: auto;
+    appearance: none;
+    padding: 6px 11px;
+    border-radius: 99px;
+    background: var(--surface-strong);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    color: var(--ink);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .mhud-menu {
+    background: var(--accent);
+    color: #ffffff;
+    padding: 2px 7px;
+    border-radius: 99px;
+    font-size: 10.5px;
+  }
+
+  .life-stats {
+    display: none;
+    top: 56px;
+    left: 10px;
+    width: min(268px, calc(100vw - 20px));
+    z-index: 36;
+    padding: 10px 12px;
+  }
+  .life-stats.mobile-open {
+    display: flex;
+  }
+  .lstat-mobile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 5px;
+    margin-bottom: 2px;
+    border-bottom: 1px solid rgba(100, 116, 139, 0.16);
+    font-size: 12px;
+    color: var(--accent);
+  }
+  #life-stats-close {
+    appearance: none;
+    border: none;
+    background: rgba(100, 116, 139, 0.14);
+    color: var(--ink);
+    padding: 3px 8px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* Move Minimap neatly to Top-Right below toolbar so Bottom-Left is 100% dedicated to Virtual Joystick! */
+  .minimap-box {
+    left: auto;
+    right: 10px;
+    top: 62px;
+    bottom: auto;
+    width: 100px;
+    padding: 4px;
+    border-radius: 12px;
+    gap: 3px;
+  }
+  .minimap-box canvas {
+    width: 90px;
+    height: 90px;
+    border-radius: 8px;
+  }
+  .minimap-caption {
+    font-size: 9.5px;
+  }
+  .minimap-caption em {
+    display: none;
+  }
+
+  /* Bottom-right Ergonomic Thumb Action Cluster */
+  .game-actions {
+    right: 12px;
+    bottom: 78px;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .action-btn {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    font-size: 16px;
+  }
+  .hover-touch-pad {
+    right: 70px;
+    bottom: 84px;
+  }
+  .hover-tbtn {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+  }
+
+  .speed-badge {
+    left: 142px;
+    bottom: 78px;
+    padding: 5px 10px;
+  }
+  .speed-badge strong {
+    font-size: 17px;
+  }
+
+  .quest-card {
+    top: 132px;
+    left: 10px;
+    width: 215px;
+    padding: 8px 10px;
+  }
+  .radio-ticker {
+    top: 164px;
+    right: 10px;
+    max-width: calc(100vw - 20px);
+    font-size: 11px;
+  }
+  .race-banner {
+    top: 132px;
+    font-size: 12px;
+    padding: 7px 13px;
+  }
+  .checkin-toast {
+    top: 56px;
+    max-width: calc(100vw - 24px);
+    font-size: 12px;
+    padding: 8px 14px;
+    text-align: center;
+  }
+
+  /* Contextual prompts cleanly centered above joystick & buttons */
+  .ride-prompt { bottom: 204px; font-size: 12.5px; padding: 8px 15px; }
+  .enter-prompt { bottom: 248px; font-size: 12.5px; padding: 8px 15px; }
+  .buddy-prompt { bottom: 290px; font-size: 12px; padding: 7px 14px; }
+  .cat-prompt { bottom: 290px; font-size: 12px; padding: 7px 14px; }
+  body.interior-mode .enter-prompt { bottom: 206px; }
+
+  .street-dock {
+    bottom: 10px;
+    padding: 5px 7px;
+    gap: 4px;
+    border-radius: 13px;
+  }
+  .sdock-btn { padding: 6px 9px; font-size: 11.5px; }
+  .sdock-spot { padding: 5px 8px; font-size: 11.5px; }
+  .interior-dock { bottom: 10px; padding: 6px 10px; gap: 7px; }
+  .interior-title { font-size: 11.5px; }
+
+  .menu-grid {
+    grid-template-columns: 1fr;
+  }
 }

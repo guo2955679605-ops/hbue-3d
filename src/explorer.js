@@ -62,8 +62,9 @@ export function createCampusExplorer({
   // Click-to-walk / click-to-ride target (Google Street View style glide)
   let clickTarget = null;
 
-  // Keyboard & virtual D-pad input state (plus Space/C vertical flight for hoverboard)
+  // Keyboard, virtual D-pad & 360° analog mobile joystick state (plus Space/C vertical flight)
   const keys = { w: false, a: false, s: false, d: false, shift: false, up: false, down: false };
+  const joy = { x: 0, y: 0 };
 
   const sfx = createGameSFX();
 
@@ -392,8 +393,10 @@ export function createCampusExplorer({
     paused = flag;
     if (flag) {
       dragging = false;
+      dragPointerId = null;
       clickTarget = null;
-      keys.w = keys.a = keys.s = keys.d = keys.shift = false;
+      keys.w = keys.a = keys.s = keys.d = keys.shift = keys.up = keys.down = false;
+      joy.x = joy.y = 0;
     }
   }
 
@@ -585,6 +588,7 @@ export function createCampusExplorer({
   const hitPt = new THREE.Vector3();
 
   let dragging = false;
+  let dragPointerId = null;
   let downX = 0;
   let downY = 0;
   let lastX = 0;
@@ -610,7 +614,9 @@ export function createCampusExplorer({
       return;
     }
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (dragging) return;
     dragging = true;
+    dragPointerId = e.pointerId;
     downX = lastX = e.clientX;
     downY = lastY = e.clientY;
   });
@@ -621,15 +627,16 @@ export function createCampusExplorer({
 
   window.addEventListener('pointermove', (e) => {
     if (!active || paused) return;
-    if (dragging) {
+    if (dragging && e.pointerId === dragPointerId) {
       const dx = e.clientX - lastX;
       const dy = e.clientY - lastY;
       lastX = e.clientX;
       lastY = e.clientY;
-      targetYaw -= dx * 0.0044;
-      targetPitch = Math.max(-0.55, Math.min(0.75, targetPitch - dy * 0.0036));
+      const sens = e.pointerType === 'touch' ? 0.0062 : 0.0044;
+      targetYaw -= dx * sens;
+      targetPitch = Math.max(-0.55, Math.min(0.75, targetPitch - dy * (sens * 0.82)));
       reticleGroup.visible = false;
-    } else if (e.target === canvas) {
+    } else if (!dragging && e.pointerType === 'mouse' && e.target === canvas) {
       const gp = pickGroundPoint(e.clientX, e.clientY);
       if (gp) {
         reticleGroup.visible = true;
@@ -641,17 +648,21 @@ export function createCampusExplorer({
     }
   });
 
-  window.addEventListener('pointerup', (e) => {
-    if (!active || paused || !dragging) return;
+  function finishDrag(e) {
+    if (!dragging || e.pointerId !== dragPointerId) return;
     dragging = false;
+    dragPointerId = null;
+    if (!active || paused) return;
     const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
-    if (moved < 6 && e.target === canvas) {
+    if (moved < 6 && e.target === canvas && e.pointerType === 'mouse') {
       const gp = pickGroundPoint(e.clientX, e.clientY);
       if (gp) {
         clickTarget = new THREE.Vector3(gp.x, gp.y, gp.z);
       }
     }
-  });
+  }
+  window.addEventListener('pointerup', finishDrag);
+  window.addEventListener('pointercancel', finishDrag);
 
   canvas.addEventListener(
     'wheel',
@@ -789,6 +800,12 @@ export function createCampusExplorer({
     }
   }
 
+  function setJoystick(nx, ny) {
+    joy.x = Math.max(-1, Math.min(1, nx || 0));
+    joy.y = Math.max(-1, Math.min(1, ny || 0));
+    if (Math.hypot(joy.x, joy.y) > 0.08) clickTarget = null;
+  }
+
   // --- 8. Per-Frame Walking, Punching, E-Scooter Driving Physics & Camera ---
   let uiTick = 0;
 
@@ -826,24 +843,26 @@ export function createCampusExplorer({
     }
 
     // --- Branch -1: Futuristic Low-Altitude Flying Hoverboard! ---
+    const joyMag = Math.hypot(joy.x, joy.y);
+    const joyBoost = joyMag > 0.85;
     if (hoverActive) {
       const fX = -Math.sin(yaw);
       const fZ = -Math.cos(yaw);
       const rX = Math.cos(yaw);
       const rZ = -Math.sin(yaw);
-      let mx = 0, mz = 0;
-      if (keys.w) { mx += fX; mz += fZ; }
-      if (keys.s) { mx -= fX; mz -= fZ; }
-      if (keys.d) { mx += rX; mz += rZ; }
-      if (keys.a) { mx -= rX; mz -= rZ; }
-      const flySpd = keys.shift ? 42.0 : 22.0;
-      if (mx !== 0 || mz !== 0) {
+      const inF = (keys.w ? 1 : 0) - (keys.s ? 1 : 0) + joy.y;
+      const inR = (keys.d ? 1 : 0) - (keys.a ? 1 : 0) + joy.x;
+      let mx = fX * inF + rX * inR;
+      let mz = fZ * inF + rZ * inR;
+      const flySpd = (keys.shift || joyBoost) ? 42.0 : 22.0;
+      if (Math.hypot(mx, mz) > 0.08) {
         const l = Math.hypot(mx, mz);
+        const mag = Math.min(1, l);
         mx /= l; mz /= l;
-        pos.x = Math.max(-worldQuery.slabW * 0.48, Math.min(worldQuery.slabW * 0.48, pos.x + mx * flySpd * dt));
-        pos.z = Math.max(-worldQuery.slabD * 0.48, Math.min(worldQuery.slabD * 0.48, pos.z + mz * flySpd * dt));
+        pos.x = Math.max(-worldQuery.slabW * 0.48, Math.min(worldQuery.slabW * 0.48, pos.x + mx * flySpd * mag * dt));
+        pos.z = Math.max(-worldQuery.slabD * 0.48, Math.min(worldQuery.slabD * 0.48, pos.z + mz * flySpd * mag * dt));
         avatarYaw = Math.atan2(mx, mz);
-        scooterSpeed = flySpd;
+        scooterSpeed = flySpd * mag;
       } else {
         scooterSpeed *= Math.pow(0.15, dt);
       }
@@ -852,20 +871,21 @@ export function createCampusExplorer({
       pos.y = hoverAlt + Math.sin(sec * 3.5) * 0.22;
       hoverboard.root.position.copy(pos);
       hoverboard.root.rotation.y = avatarYaw;
-      hoverboard.root.rotation.x = mx !== 0 || mz !== 0 ? 0.18 : 0;
+      hoverboard.root.rotation.x = Math.hypot(mx, mz) > 0.08 ? 0.18 : 0;
       for (const tr of hoverboard.thrusters) tr.scale.setScalar(0.9 + Math.sin(sec * 16) * 0.18);
       hero.setPose('idle', sec);
       checkSpotProximity();
     } else if (currentBoat) {
-      const maxBoatSpd = keys.shift ? 18.0 : 11.5;
-      if (keys.w) scooterSpeed = Math.min(maxBoatSpd, scooterSpeed + 9.5 * dt);
-      else if (keys.s) scooterSpeed = Math.max(-5.0, scooterSpeed - 12.0 * dt);
+      const boatThr = (keys.w ? 1 : 0) - (keys.s ? 1 : 0) + joy.y;
+      const maxBoatSpd = (keys.shift || joyBoost) ? 18.0 : 11.5;
+      if (boatThr > 0.12) scooterSpeed = Math.min(maxBoatSpd * Math.min(1, boatThr), scooterSpeed + 9.5 * dt);
+      else if (boatThr < -0.12) scooterSpeed = Math.max(-5.0, scooterSpeed - 12.0 * dt);
       else {
         scooterSpeed *= Math.pow(0.35, dt);
         if (Math.abs(scooterSpeed) < 0.1) scooterSpeed = 0;
       }
 
-      const steerInput = (keys.a ? 1 : 0) - (keys.d ? 1 : 0);
+      const steerInput = Math.max(-1, Math.min(1, (keys.a ? 1 : 0) - (keys.d ? 1 : 0) - joy.x));
       scooterSteer += (steerInput - scooterSteer) * Math.min(1, dt * 6);
       avatarYaw += scooterSteer * 1.45 * dt;
       if (!dragging && Math.abs(scooterSpeed) > 0.4) {
@@ -902,11 +922,14 @@ export function createCampusExplorer({
     } else if (currentScooter) {
       // --- Branch A: Riding an E-Scooter ("小电驴飙车物理") ---
       const turboMul = turboUpgraded ? 1.30 : 1.0;
-      const maxFwd = (keys.shift ? 36.0 : 21.0) * turboMul;
-      const accel = (keys.shift ? 26.0 : 16.5) * turboMul;
+      const scBoosting = keys.shift || joyBoost;
+      const maxFwd = (scBoosting ? 36.0 : 21.0) * turboMul;
+      const accel = (scBoosting ? 26.0 : 16.5) * turboMul;
+      const scThr = (keys.w ? 1 : 0) - (keys.s ? 1 : 0) + joy.y;
+      const scSteerRaw = Math.max(-1, Math.min(1, (keys.a ? 1 : 0) - (keys.d ? 1 : 0) - joy.x));
 
       // Click-to-ride auto steering if user clicked a ground point
-      if (clickTarget && !keys.w && !keys.s && !keys.a && !keys.d) {
+      if (clickTarget && Math.abs(scThr) < 0.08 && Math.abs(scSteerRaw) < 0.08) {
         const dx = clickTarget.x - pos.x;
         const dz = clickTarget.z - pos.z;
         const d = Math.hypot(dx, dz);
@@ -923,10 +946,10 @@ export function createCampusExplorer({
           scooterSpeed = Math.min(19.0, scooterSpeed + 14 * dt);
         }
       } else {
-        // Manual GTA-style e-scooter controls
-        if (keys.w) {
-          scooterSpeed = Math.min(maxFwd, scooterSpeed + accel * dt);
-        } else if (keys.s) {
+        // Manual GTA-style e-scooter controls (Keyboard + Analog Virtual Joystick!)
+        if (scThr > 0.12) {
+          scooterSpeed = Math.min(maxFwd * Math.min(1, scThr), scooterSpeed + accel * dt);
+        } else if (scThr < -0.12) {
           scooterSpeed = Math.max(-6.5, scooterSpeed - 24.0 * dt);
         } else {
           // Smooth electric regenerative coasting drag
@@ -934,7 +957,7 @@ export function createCampusExplorer({
           if (Math.abs(scooterSpeed) < 0.15) scooterSpeed = 0;
         }
 
-        const steerInput = (keys.a ? 1 : 0) - (keys.d ? 1 : 0);
+        const steerInput = scSteerRaw;
         scooterSteer += (steerInput - scooterSteer) * Math.min(1, dt * 10);
         if (Math.abs(scooterSpeed) > 0.35) {
           const turnRate = (scooterSpeed >= 0 ? 1 : -1) * 2.25 * Math.min(1, Math.abs(scooterSpeed) / 6.5);
@@ -993,23 +1016,25 @@ export function createCampusExplorer({
       hero.setPose('sit', sec);
     } else {
       // --- Branch B: On-Foot Walking, Sprinting & Melee Punching ---
-      let moveX = 0;
-      let moveZ = 0;
       const forwardX = -Math.sin(yaw);
       const forwardZ = -Math.cos(yaw);
       const rightX = Math.cos(yaw);
       const rightZ = -Math.sin(yaw);
 
-      if (keys.w) { moveX += forwardX; moveZ += forwardZ; }
-      if (keys.s) { moveX -= forwardX; moveZ -= forwardZ; }
-      if (keys.d) { moveX += rightX; moveZ += rightZ; }
-      if (keys.a) { moveX -= rightX; moveZ -= rightZ; }
+      const inFwd = (keys.w ? 1 : 0) - (keys.s ? 1 : 0) + joy.y;
+      const inRight = (keys.d ? 1 : 0) - (keys.a ? 1 : 0) + joy.x;
+      let moveX = forwardX * inFwd + rightX * inRight;
+      let moveZ = forwardZ * inFwd + rightZ * inRight;
 
-      let speed = keys.shift ? 11.5 : 5.6;
+      const analogSprint = joyMag > 0.82;
+      let speed = (keys.shift || analogSprint) ? 11.5 : 5.6;
       let isMoving = false;
 
-      if (moveX !== 0 || moveZ !== 0) {
+      if (Math.hypot(moveX, moveZ) > 0.08) {
         const mlen = Math.hypot(moveX, moveZ);
+        if (!keys.w && !keys.s && !keys.a && !keys.d && !analogSprint) {
+          speed = 2.4 + Math.min(1, mlen) * 3.8;
+        }
         moveX /= mlen;
         moveZ /= mlen;
         isMoving = true;
@@ -1122,6 +1147,7 @@ export function createCampusExplorer({
     teleportTo,
     setThirdPerson,
     setVirtualKey,
+    setJoystick,
     triggerPunch,
     triggerHorn,
     triggerInviteBuddy,
@@ -1131,6 +1157,7 @@ export function createCampusExplorer({
     tryEnterNearbyBuilding,
     setPaused,
     applyOutfit: (outfit) => hero.applyOutfit(outfit),
+    applyProfile: (profile) => hero.applyProfile(profile),
     setTurboUpgrade: (flag) => { turboUpgraded = Boolean(flag); },
     setHoverUnlocked: (flag) => { hoverUnlocked = Boolean(flag); },
     isHoverUnlocked: () => hoverUnlocked,

@@ -152,15 +152,17 @@ export function createHumanCharacter(opts = {}) {
   pelvisMesh.castShadow = true;
   hips.add(pelvisMesh);
 
-  // Optional pleated skirt for some female students
-  if (gender === 'female' && hairStyle >= 2) {
-    const skirt = new THREE.Mesh(
+  // Optional pleated skirt for female students (always built for Hero so live gender/skirt customization works!)
+  let skirtMesh = null;
+  if (isHero || (gender === 'female' && hairStyle >= 2)) {
+    skirtMesh = new THREE.Mesh(
       g('skirt', () => new THREE.CylinderGeometry(0.16, 0.25, 0.34, 14)),
       pantsMat
     );
-    skirt.position.y = -0.11;
-    skirt.castShadow = true;
-    hips.add(skirt);
+    skirtMesh.position.y = -0.11;
+    skirtMesh.castShadow = true;
+    skirtMesh.visible = gender === 'female' && hairStyle >= 2;
+    hips.add(skirtMesh);
   }
 
   // --- Torso / Chest Group ---
@@ -209,9 +211,10 @@ export function createHumanCharacter(opts = {}) {
     torsoGroup.add(hood);
   }
 
-  // Stylish Backpack
-  if (hasBag) {
-    const bagGroup = new THREE.Group();
+  // Stylish Backpack (toggleable for Hero customization!)
+  let bagGroup = null;
+  if (hasBag || isHero) {
+    bagGroup = new THREE.Group();
     const bagMain = new THREE.Mesh(
       g('bagMain', () => new THREE.BoxGeometry(0.28, 0.36, 0.13)),
       bagMat
@@ -224,6 +227,7 @@ export function createHumanCharacter(opts = {}) {
     bagGroup.add(bagMain, bagPocket);
     bagGroup.position.set(0, 0.28, -0.18);
     bagMain.castShadow = true;
+    bagGroup.visible = Boolean(hasBag);
     torsoGroup.add(bagGroup);
   }
 
@@ -289,20 +293,44 @@ export function createHumanCharacter(opts = {}) {
 
   let capGroup = null;
   let gradHatGroup = null;
-  if (hairStyle === 2) {
+  let ponytailGroup = null;
+  let bobGroup = null;
+  let twinTailGroup = null;
+  if (isHero || hairStyle === 2) {
     // High lively ponytail
+    ponytailGroup = new THREE.Group();
     const tail = new THREE.Mesh(g('ponytail', () => new THREE.ConeGeometry(0.075, 0.30, 10)), hairMat);
     tail.position.set(0, 0.02, -0.20);
     tail.rotation.x = -0.65;
-    headGroup.add(tail);
-  } else if (hairStyle === 3) {
+    ponytailGroup.add(tail);
+    ponytailGroup.visible = hairStyle === 2 && !isHero;
+    headGroup.add(ponytailGroup);
+  }
+  if (isHero || hairStyle === 3) {
     // Shoulder-length bob / straight hair sides
+    bobGroup = new THREE.Group();
     for (const s of [-1, 1]) {
       const lock = new THREE.Mesh(g('hairLock', () => new THREE.CapsuleGeometry(0.048, 0.18, 4, 8)), hairMat);
       lock.position.set(s * 0.125, -0.09, -0.04);
-      headGroup.add(lock);
+      bobGroup.add(lock);
     }
-  } else if (hairStyle === 4 || isHero) {
+    bobGroup.visible = hairStyle === 3 && !isHero;
+    headGroup.add(bobGroup);
+  }
+  if (isHero) {
+    // Playful Twin Tails option for Hero customization
+    twinTailGroup = new THREE.Group();
+    for (const s of [-1, 1]) {
+      const tt = new THREE.Mesh(g('twinTail', () => new THREE.ConeGeometry(0.058, 0.28, 10)), hairMat);
+      tt.position.set(s * 0.17, -0.04, -0.11);
+      tt.rotation.z = s * 0.34;
+      tt.rotation.x = -0.24;
+      twinTailGroup.add(tt);
+    }
+    twinTailGroup.visible = false;
+    headGroup.add(twinTailGroup);
+  }
+  if (hairStyle === 4 || isHero) {
     // Stylish trendy baseball cap / security cap
     capGroup = new THREE.Group();
     const dome = new THREE.Mesh(
@@ -417,11 +445,71 @@ export function createHumanCharacter(opts = {}) {
     foot.add(shoeUpper, shoeSole);
     knee.add(foot);
 
-    return { hip, knee };
+    return { hip, knee, shin };
   }
 
   const legL = buildLeg(-1);
   const legR = buildLeg(1);
+
+  // Floating Overhead Nickname Pill Sprite for Hero
+  let nameSprite = null;
+  let nameCanvas = null;
+  let nameTex = null;
+  if (isHero) {
+    nameCanvas = document.createElement('canvas');
+    nameCanvas.width = 384;
+    nameCanvas.height = 96;
+    nameTex = new THREE.CanvasTexture(nameCanvas);
+    nameTex.colorSpace = THREE.SRGBColorSpace;
+    const spMat = new THREE.SpriteMaterial({ map: nameTex, transparent: true, depthWrite: false });
+    nameSprite = new THREE.Sprite(spMat);
+    nameSprite.position.set(0, 2.16, 0);
+    nameSprite.scale.set(1.28, 0.32, 1);
+    nameSprite.visible = false;
+    rig.add(nameSprite);
+  }
+
+  function updateNameplate(nickname) {
+    if (!nameSprite || !nameCanvas || !nameTex) return;
+    const text = String(nickname || '').trim().slice(0, 12);
+    if (!text) {
+      nameSprite.visible = false;
+      return;
+    }
+    const ctx = nameCanvas.getContext('2d');
+    ctx.clearRect(0, 0, nameCanvas.width, nameCanvas.height);
+    const label = `🎓 ${text}`;
+    ctx.font = 'bold 34px "Microsoft YaHei", "PingFang SC", sans-serif';
+    const tw = Math.min(330, Math.ceil(ctx.measureText(label).width));
+    const pw = tw + 46;
+    const ph = 58;
+    const px = (nameCanvas.width - pw) / 2;
+    const py = (nameCanvas.height - ph) / 2;
+    const r = ph / 2;
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.beginPath();
+    ctx.moveTo(px + r, py);
+    ctx.lineTo(px + pw - r, py);
+    ctx.quadraticCurveTo(px + pw, py, px + pw, py + r);
+    ctx.quadraticCurveTo(px + pw, py + ph, px + pw - r, py + ph);
+    ctx.lineTo(px + r, py + ph);
+    ctx.quadraticCurveTo(px, py + ph, px, py + r);
+    ctx.quadraticCurveTo(px, py, px + r, py);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(147, 197, 253, 0.85)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, nameCanvas.width / 2, nameCanvas.height / 2 + 1, 336);
+    nameTex.needsUpdate = true;
+    nameSprite.visible = true;
+  }
 
   // Comic Dizzy Stars halo (shown when bonked!)
   const dizzyGroup = new THREE.Group();
@@ -536,6 +624,13 @@ export function createHumanCharacter(opts = {}) {
   }
 
   // Live Wardrobe Outfit Switcher for Hero!
+  let currentHatMode = 'cap';
+  let hideHatOverride = false;
+  function syncHatVisibility() {
+    if (capGroup) capGroup.visible = !hideHatOverride && currentHatMode === 'cap';
+    if (gradHatGroup) gradHatGroup.visible = !hideHatOverride && currentHatMode === 'grad';
+  }
+
   function applyOutfit(outfit) {
     if (!outfit) return;
     topMat.color.setHex(outfit.top);
@@ -544,15 +639,46 @@ export function createHumanCharacter(opts = {}) {
     shoeMat.color.setHex(outfit.shoe);
     bagMat.color.setHex(outfit.bag);
     capMat.color.setHex(outfit.cap);
-    if (capGroup) capGroup.visible = outfit.hat === 'cap';
-    if (gradHatGroup) gradHatGroup.visible = outfit.hat === 'grad';
+    currentHatMode = outfit.hat || 'none';
+    syncHatVisibility();
+  }
+
+  // Live Character Appearance Customization (Gender, Skirt, Hairstyle, Hair Color, Skin Tone, Bag, Hat, Nickname)
+  function applyProfile(profile) {
+    if (!profile) return;
+    const isFem = profile.gender === 'female';
+    const cw = isFem ? 0.94 : 1.08;
+    chestMesh.scale.set(cw, 1, 0.72);
+    shoulderCap.scale.set(1, cw, 0.82);
+    armL.shoulder.position.x = -(isFem ? 0.215 : 0.245);
+    armR.shoulder.position.x = isFem ? 0.215 : 0.245;
+
+    const wearSkirt = isFem && Boolean(profile.skirt);
+    if (skirtMesh) skirtMesh.visible = wearSkirt;
+    legL.shin.material = wearSkirt ? skinMat : pantsMat;
+    legR.shin.material = wearSkirt ? skinMat : pantsMat;
+
+    if (typeof profile.hairColor === 'number') hairMat.color.setHex(profile.hairColor);
+    if (profile.skinColor) {
+      skinMat.color.set(profile.skinColor);
+      faceMat.map = makeFaceTexture(profile.skinColor, 'smile');
+      faceMat.needsUpdate = true;
+    }
+    const hs = Number(profile.hairStyle) || 0;
+    if (ponytailGroup) ponytailGroup.visible = hs === 1;
+    if (bobGroup) bobGroup.visible = hs === 2;
+    if (twinTailGroup) twinTailGroup.visible = hs === 3;
+    if (bagGroup && typeof profile.hasBag === 'boolean') bagGroup.visible = profile.hasBag;
+    hideHatOverride = Boolean(profile.hideHat);
+    syncHatVisibility();
+    if ('nickname' in profile) updateNameplate(profile.nickname);
   }
 
   function setUmbrella(flag) {
     umbrellaGroup.visible = Boolean(flag);
   }
 
-  return { root, rig, torsoGroup, headGroup, dizzyGroup, setPose, applyOutfit, setUmbrella, shadow };
+  return { root, rig, torsoGroup, headGroup, dizzyGroup, setPose, applyOutfit, applyProfile, setUmbrella, shadow };
 }
 
 // --- 2. Detailed 3D Campus Electric Scooter ("小电驴") Factory ---

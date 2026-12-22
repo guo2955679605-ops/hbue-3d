@@ -771,6 +771,7 @@ export function createInteriorManager({ canvas, onTriggerAction, onPromptChange,
   let activePrompt = null;
 
   const keys = { w: false, a: false, s: false, d: false, shift: false };
+  const joy = { x: 0, y: 0 };
 
   // Reuse our crisp articulated Hero model inside the interior scene
   const hero = createHumanCharacter({
@@ -787,26 +788,36 @@ export function createInteriorManager({ canvas, onTriggerAction, onPromptChange,
     hasBag: true,
   });
 
-  // Pointer drag look inside room
+  // Pointer drag look inside room (multi-touch safe via pointerId!)
   let dragging = false;
+  let dragPointerId = null;
   let lastX = 0, lastY = 0;
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (!active || (e.button !== 0 && e.pointerType === 'mouse')) return;
+    if (!active || (e.button !== 0 && e.pointerType === 'mouse') || dragging) return;
     dragging = true;
+    dragPointerId = e.pointerId;
     lastX = e.clientX;
     lastY = e.clientY;
   });
   window.addEventListener('pointermove', (e) => {
-    if (!active || !dragging) return;
+    if (!active || !dragging || e.pointerId !== dragPointerId) return;
     const dx = e.clientX - lastX;
     const dy = e.clientY - lastY;
     lastX = e.clientX;
     lastY = e.clientY;
-    targetYaw -= dx * 0.0046;
-    targetPitch = Math.max(-0.48, Math.min(0.42, targetPitch - dy * 0.0036));
+    const sens = e.pointerType === 'touch' ? 0.0062 : 0.0046;
+    targetYaw -= dx * sens;
+    targetPitch = Math.max(-0.48, Math.min(0.42, targetPitch - dy * (sens * 0.80)));
   });
-  window.addEventListener('pointerup', () => { dragging = false; });
+  function stopInteriorDrag(e) {
+    if (dragging && e.pointerId === dragPointerId) {
+      dragging = false;
+      dragPointerId = null;
+    }
+  }
+  window.addEventListener('pointerup', stopInteriorDrag);
+  window.addEventListener('pointercancel', stopInteriorDrag);
 
   window.addEventListener('keydown', (e) => {
     if (!active) return;
@@ -929,6 +940,11 @@ export function createInteriorManager({ canvas, onTriggerAction, onPromptChange,
     if (k in keys) keys[k] = pressed;
   }
 
+  function setJoystick(nx, ny) {
+    joy.x = Math.max(-1, Math.min(1, nx || 0));
+    joy.y = Math.max(-1, Math.min(1, ny || 0));
+  }
+
   function triggerCurrentAction() {
     if (!active || !activePrompt) return;
     if (activePrompt.action === 'exit') leave();
@@ -1003,24 +1019,25 @@ export function createInteriorManager({ canvas, onTriggerAction, onPromptChange,
     yaw += (targetYaw - yaw) * Math.min(1, dt * 14);
     pitch += (targetPitch - pitch) * Math.min(1, dt * 14);
 
-    let mx = 0, mz = 0;
     const fx = -Math.sin(yaw);
     const fz = -Math.cos(yaw);
     const rx = Math.cos(yaw);
     const rz = -Math.sin(yaw);
-    if (keys.w) { mx += fx; mz += fz; }
-    if (keys.s) { mx -= fx; mz -= fz; }
-    if (keys.d) { mx += rx; mz += rz; }
-    if (keys.a) { mx -= rx; mz -= rz; }
+    const inF = (keys.w ? 1 : 0) - (keys.s ? 1 : 0) + joy.y;
+    const inR = (keys.d ? 1 : 0) - (keys.a ? 1 : 0) + joy.x;
+    let mx = fx * inF + rx * inR;
+    let mz = fz * inF + rz * inR;
+    const joyMag = Math.hypot(joy.x, joy.y);
+    const isRun = keys.shift || joyMag > 0.85;
 
     let moving = false;
-    if (mx !== 0 || mz !== 0) {
+    if (Math.hypot(mx, mz) > 0.08) {
       const len = Math.hypot(mx, mz);
       mx /= len; mz /= len;
-      const spd = keys.shift ? 6.2 : 3.8;
+      const spd = isRun ? 6.2 : 3.8;
       pos.x = Math.max(roomData.bounds.minX, Math.min(roomData.bounds.maxX, pos.x + mx * spd * dt));
       pos.z = Math.max(roomData.bounds.minZ, Math.min(roomData.bounds.maxZ, pos.z + mz * spd * dt));
-      walkCycle += dt * (keys.shift ? 11.5 : 8.0);
+      walkCycle += dt * (isRun ? 11.5 : 8.0);
       moving = true;
 
       const wantYaw = Math.atan2(mx, mz);
@@ -1032,7 +1049,7 @@ export function createInteriorManager({ canvas, onTriggerAction, onPromptChange,
 
     hero.root.position.copy(pos);
     hero.root.rotation.y = avatarYaw;
-    hero.setPose(moving ? (keys.shift ? 'run' : 'walk') : 'idle', moving ? walkCycle : sec);
+    hero.setPose(moving ? (isRun ? 'run' : 'walk') : 'idle', moving ? walkCycle : sec);
 
     // Subtle idle breathing for indoor NPCs
     for (let i = 0; i < roomData.npcs.length; i++) {
@@ -1076,11 +1093,13 @@ export function createInteriorManager({ canvas, onTriggerAction, onPromptChange,
     enterBuilding,
     leave,
     setVirtualKey,
+    setJoystick,
     triggerCurrentAction,
     startHoopsGame,
     stopHoopsGame,
     shootBasketball,
     applyOutfit: (outfit) => hero.applyOutfit(outfit),
+    applyProfile: (profile) => hero.applyProfile(profile),
     updateAndRender,
     isActive: () => active,
     isHoopsPlaying: () => hoops.playing,

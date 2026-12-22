@@ -168,7 +168,19 @@ function showToast(text) {
   toastTimer = setTimeout(() => checkinToastEl.classList.add('hidden'), 3600);
 }
 
-// --- Campus Life RPG Player Stats (Energy, Hunger, Credits, Campus Card ¥, Clock, Inventory) ---
+// --- Full Auto-Save Persistence + Campus Life RPG Stats + Avatar Customization Profile ---
+const SAVE_KEY = 'hbue_save_v2';
+const DEFAULT_PROFILE = {
+  nickname: '经院萌新',
+  gender: 'male',
+  skirt: false,
+  hairStyle: 0,
+  hairColor: 0x1c1816,
+  skinColor: '#f5cfa8',
+  hasBag: true,
+  hideHat: false,
+};
+
 const life = {
   energy: 100,
   hunger: 88,
@@ -178,9 +190,87 @@ const life = {
   milkTeas: 1,     // 1 complimentary 杨枝甘露 milk tea
   fishStrips: 2,   // 2 complimentary 鲜虾猫条 for celebrity campus cats!
   turboBought: false,
+  hoverUnlocked: false,
   ownedOutfits: new Set(['classic']),
   currentOutfit: 'classic',
 };
+const playerProfile = { ...DEFAULT_PROFILE };
+const unlockedAch = new Set();
+
+function loadSavedState() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    if (data && data.life) {
+      const l = data.life;
+      if (Number.isFinite(l.energy)) life.energy = l.energy;
+      if (Number.isFinite(l.hunger)) life.hunger = l.hunger;
+      if (Number.isFinite(l.credits)) life.credits = l.credits;
+      if (Number.isFinite(l.money)) life.money = l.money;
+      if (Number.isFinite(l.minutes)) life.minutes = l.minutes;
+      if (Number.isFinite(l.milkTeas)) life.milkTeas = l.milkTeas;
+      if (Number.isFinite(l.fishStrips)) life.fishStrips = l.fishStrips;
+      life.turboBought = Boolean(l.turboBought);
+      life.hoverUnlocked = Boolean(l.hoverUnlocked);
+      if (Array.isArray(l.ownedOutfits) && l.ownedOutfits.length) {
+        life.ownedOutfits = new Set(l.ownedOutfits);
+        life.ownedOutfits.add('classic');
+      }
+      if (typeof l.currentOutfit === 'string' && life.ownedOutfits.has(l.currentOutfit)) {
+        life.currentOutfit = l.currentOutfit;
+      }
+    }
+    if (data && Array.isArray(data.achievements)) {
+      data.achievements.forEach((id) => unlockedAch.add(id));
+    }
+    if (data && data.profile) {
+      const p = data.profile;
+      if (typeof p.nickname === 'string') playerProfile.nickname = p.nickname.slice(0, 12);
+      if (p.gender === 'male' || p.gender === 'female') playerProfile.gender = p.gender;
+      playerProfile.skirt = Boolean(p.skirt);
+      if (Number.isInteger(p.hairStyle) && p.hairStyle >= 0 && p.hairStyle <= 3) playerProfile.hairStyle = p.hairStyle;
+      if (Number.isFinite(p.hairColor)) playerProfile.hairColor = p.hairColor;
+      if (typeof p.skinColor === 'string' && /^#[0-9a-f]{6}$/i.test(p.skinColor)) playerProfile.skinColor = p.skinColor;
+      if (typeof p.hasBag === 'boolean') playerProfile.hasBag = p.hasBag;
+      playerProfile.hideHat = Boolean(p.hideHat);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function saveGameState() {
+  try {
+    localStorage.setItem(
+      SAVE_KEY,
+      JSON.stringify({
+        v: 2,
+        life: {
+          energy: life.energy,
+          hunger: life.hunger,
+          credits: life.credits,
+          money: life.money,
+          minutes: life.minutes,
+          milkTeas: life.milkTeas,
+          fishStrips: life.fishStrips,
+          turboBought: life.turboBought,
+          hoverUnlocked: life.hoverUnlocked,
+          ownedOutfits: [...life.ownedOutfits],
+          currentOutfit: life.currentOutfit,
+        },
+        achievements: [...unlockedAch],
+        profile: { ...playerProfile },
+      })
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+const hadSavedGame = loadSavedState();
+
 const barEnergyEl = document.getElementById('bar-energy');
 const barHungerEl = document.getElementById('bar-hunger');
 const valEnergyEl = document.getElementById('val-energy');
@@ -188,6 +278,8 @@ const valHungerEl = document.getElementById('val-hunger');
 const valCreditsEl = document.getElementById('val-credits');
 const valMoneyEl = document.getElementById('val-money');
 const valClockEl = document.getElementById('val-clock');
+const mhudSummaryEl = document.getElementById('mhud-summary');
+const lstatNickEl = document.getElementById('lstat-nick');
 
 function renderLifeStats() {
   life.energy = Math.max(0, Math.min(100, Math.round(life.energy)));
@@ -206,6 +298,9 @@ function renderLifeStats() {
   const hh = String(Math.floor(totalMin / 60)).padStart(2, '0');
   const mm = String(totalMin % 60).padStart(2, '0');
   valClockEl.textContent = `${hh}:${mm}`;
+  if (mhudSummaryEl) mhudSummaryEl.textContent = `⚡${life.energy} · 🍜${life.hunger} · ¥${life.money}`;
+  if (lstatNickEl) lstatNickEl.textContent = `🎓 ${playerProfile.nickname || '经院萌新'}`;
+  saveGameState();
 }
 renderLifeStats();
 
@@ -377,12 +472,169 @@ function openClassroomQuizModal(buildingName) {
   actModalEl.classList.remove('hidden');
 }
 
-// --- Wardrobe & Campus Shop Modal (Outfits + Graduation Gown + Security Disguise + Turbo + Milk Tea) ---
-function openWardrobeModal() {
-  actSubEl.textContent = `校园衣柜 & 商店 · 一卡通余额 ¥${life.money} · 随身奶茶 ${life.milkTeas} 杯`;
-  actTitleEl.textContent = '换装穿搭与校园好物';
-  actBodyEl.innerHTML = `<div class="menu-grid" id="wardrobe-grid"></div>`;
-  const grid = actBodyEl.querySelector('#wardrobe-grid');
+// --- Wardrobe, Campus Shop & Live Avatar Customization Modal ---
+const HAIR_STYLES = [
+  { id: 0, name: '清爽短发' },
+  { id: 1, name: '活力高马尾' },
+  { id: 2, name: '温柔齐肩发' },
+  { id: 3, name: '俏皮双马尾' },
+];
+const HAIR_COLORS = [
+  { hex: 0x1c1816, css: '#1c1816', name: '乌黑' },
+  { hex: 0x5b3a24, css: '#5b3a24', name: '栗棕' },
+  { hex: 0xb87b3e, css: '#b87b3e', name: '焦糖金' },
+  { hex: 0xe889a8, css: '#e889a8', name: '樱花粉' },
+  { hex: 0x4f78a8, css: '#4f78a8', name: '雾霾蓝' },
+  { hex: 0x94a3b8, css: '#94a3b8', name: '学院银' },
+];
+const SKIN_TONES = [
+  { css: '#fde0c6', name: '白皙' },
+  { css: '#f5cfa8', name: '自然' },
+  { css: '#e2b082', name: '暖麦' },
+  { css: '#c68d5c', name: '古铜' },
+];
+
+function applyPlayerProfile(persist = true) {
+  if (typeof explorer !== 'undefined' && explorer.applyProfile) explorer.applyProfile(playerProfile);
+  if (typeof interior !== 'undefined' && interior.applyProfile) interior.applyProfile(playerProfile);
+  if (lstatNickEl) lstatNickEl.textContent = `🎓 ${playerProfile.nickname || '经院萌新'}`;
+  if (persist) saveGameState();
+}
+
+function openWardrobeModal(activeTab = 'shop') {
+  actSubEl.textContent = `校园衣柜 & 捏脸 · 一卡通余额 ¥${life.money} · 已开启自动存档`;
+  actTitleEl.textContent = activeTab === 'custom' ? '✨ 角色捏脸与个性昵称' : '👔 换装穿搭与校园好物';
+  actBodyEl.innerHTML = `
+    <div class="wardrobe-tabs">
+      <button type="button" class="wtab-btn ${activeTab === 'shop' ? 'active' : ''}" data-tab="shop">👔 穿搭与商店</button>
+      <button type="button" class="wtab-btn ${activeTab === 'custom' ? 'active' : ''}" data-tab="custom">✨ 角色捏脸与昵称</button>
+    </div>
+    <div id="wardrobe-pane"></div>
+  `;
+
+  actBodyEl.querySelectorAll('.wtab-btn').forEach((tb) => {
+    tb.addEventListener('click', () => openWardrobeModal(tb.dataset.tab));
+  });
+
+  const pane = actBodyEl.querySelector('#wardrobe-pane');
+
+  if (activeTab === 'custom') {
+    pane.innerHTML = `
+      <div class="custom-panel">
+        <div class="custom-group">
+          <label for="cust-nick">头顶昵称（也会自动填入许愿河灯）</label>
+          <div class="wish-row">
+            <input type="text" id="cust-nick" class="wish-input" maxlength="12" placeholder="输入你的经院昵称..." />
+          </div>
+        </div>
+        <div class="custom-group">
+          <label>角色体型 & 下装</label>
+          <div class="custom-chips" id="cust-body">
+            <button type="button" class="cchip ${playerProfile.gender === 'male' ? 'active' : ''}" data-g="male" data-sk="0">👦 男生</button>
+            <button type="button" class="cchip ${playerProfile.gender === 'female' && playerProfile.skirt ? 'active' : ''}" data-g="female" data-sk="1">👧 女生 · 百褶裙</button>
+            <button type="button" class="cchip ${playerProfile.gender === 'female' && !playerProfile.skirt ? 'active' : ''}" data-g="female" data-sk="0">👧 女生 · 长裤</button>
+          </div>
+        </div>
+        <div class="custom-group">
+          <label>个性发型</label>
+          <div class="custom-chips" id="cust-hair"></div>
+        </div>
+        <div class="custom-group">
+          <label>发色选择</label>
+          <div class="swatch-row" id="cust-hcol"></div>
+        </div>
+        <div class="custom-group">
+          <label>肤色 & 配饰</label>
+          <div class="swatch-row" id="cust-skin"></div>
+          <div class="custom-chips" style="margin-top:6px">
+            <button type="button" id="cust-bag" class="cchip ${playerProfile.hasBag ? 'active' : ''}">🎒 双肩书包：${playerProfile.hasBag ? '背着' : '隐藏'}</button>
+            <button type="button" id="cust-hat" class="cchip ${!playerProfile.hideHat ? 'active' : ''}">🧢 套装帽子：${!playerProfile.hideHat ? '佩戴' : '摘下露发型'}</button>
+          </div>
+        </div>
+        <div class="save-footer">
+          <span>💾 所有外观、余额、学分与成就已自动保存至本机</span>
+        </div>
+      </div>
+    `;
+
+    const nickInput = pane.querySelector('#cust-nick');
+    nickInput.value = playerProfile.nickname;
+    nickInput.addEventListener('input', () => {
+      playerProfile.nickname = nickInput.value.trim().slice(0, 12);
+      applyPlayerProfile(true);
+    });
+
+    pane.querySelectorAll('#cust-body .cchip').forEach((b) => {
+      b.addEventListener('click', () => {
+        playerProfile.gender = b.dataset.g;
+        playerProfile.skirt = b.dataset.sk === '1';
+        applyPlayerProfile(true);
+        openWardrobeModal('custom');
+      });
+    });
+
+    const hairWrap = pane.querySelector('#cust-hair');
+    for (const hs of HAIR_STYLES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `cchip ${playerProfile.hairStyle === hs.id ? 'active' : ''}`;
+      b.textContent = hs.name;
+      b.addEventListener('click', () => {
+        playerProfile.hairStyle = hs.id;
+        if (hs.id > 0) playerProfile.hideHat = true;
+        applyPlayerProfile(true);
+        openWardrobeModal('custom');
+      });
+      hairWrap.appendChild(b);
+    }
+
+    const hcolWrap = pane.querySelector('#cust-hcol');
+    for (const hc of HAIR_COLORS) {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = `cswatch ${playerProfile.hairColor === hc.hex ? 'active' : ''}`;
+      sw.style.background = hc.css;
+      sw.title = hc.name;
+      sw.addEventListener('click', () => {
+        playerProfile.hairColor = hc.hex;
+        applyPlayerProfile(true);
+        openWardrobeModal('custom');
+      });
+      hcolWrap.appendChild(sw);
+    }
+
+    const skinWrap = pane.querySelector('#cust-skin');
+    for (const sk of SKIN_TONES) {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = `cswatch ${playerProfile.skinColor.toLowerCase() === sk.css.toLowerCase() ? 'active' : ''}`;
+      sw.style.background = sk.css;
+      sw.title = sk.name;
+      sw.addEventListener('click', () => {
+        playerProfile.skinColor = sk.css;
+        applyPlayerProfile(true);
+        openWardrobeModal('custom');
+      });
+      skinWrap.appendChild(sw);
+    }
+
+    pane.querySelector('#cust-bag').addEventListener('click', () => {
+      playerProfile.hasBag = !playerProfile.hasBag;
+      applyPlayerProfile(true);
+      openWardrobeModal('custom');
+    });
+    pane.querySelector('#cust-hat').addEventListener('click', () => {
+      playerProfile.hideHat = !playerProfile.hideHat;
+      applyPlayerProfile(true);
+      openWardrobeModal('custom');
+    });
+
+    actModalEl.classList.remove('hidden');
+    return;
+  }
+
+  pane.innerHTML = `<div class="menu-grid" id="wardrobe-grid"></div><div class="save-footer"><span>💾 余额 / 学分 / 衣柜 / 成就自动存档</span><button type="button" id="btn-reset-save" class="wish-refresh-btn">🗑️ 重置本地存档</button></div>`;
+  const grid = pane.querySelector('#wardrobe-grid');
 
   for (const ofit of OUTFITS) {
     const owned = life.ownedOutfits.has(ofit.id);
@@ -412,7 +664,7 @@ function openWardrobeModal() {
       gameplay.setGuardImmune(Boolean(ofit.immuneWanted));
       renderLifeStats();
       explorer.sfx.playChime();
-      openWardrobeModal();
+      openWardrobeModal('shop');
       showToast(`👔 已换上「${ofit.name}」！${ofit.immuneWanted ? '（已获得保卫处免疫特效！）' : ''}`);
     });
     grid.appendChild(btn);
@@ -437,7 +689,7 @@ function openWardrobeModal() {
     explorer.setTurboUpgrade(true);
     renderLifeStats();
     explorer.sfx.playChime();
-    openWardrobeModal();
+    openWardrobeModal('shop');
     showToast('⚡ 小电驴涡轮锂电改装完成！按 Shift 体验极速飙车！');
   });
   grid.appendChild(turboBtn);
@@ -459,7 +711,7 @@ function openWardrobeModal() {
     life.milkTeas += 1;
     renderLifeStats();
     explorer.sfx.playChime();
-    openWardrobeModal();
+    openWardrobeModal('shop');
     showToast(`🧋 买好啦！随身奶茶 ${life.milkTeas} 杯，靠近任意同学按 T 邀TA同行！`);
   });
   grid.appendChild(teaBtn);
@@ -481,7 +733,7 @@ function openWardrobeModal() {
     life.fishStrips += 3;
     renderLifeStats();
     explorer.sfx.playChime();
-    openWardrobeModal();
+    openWardrobeModal('shop');
     showToast(`🐟 买到 3 根鲜虾猫条！快去图书馆/一粟堂/樱花大道喂校猫吧！`);
   });
   grid.appendChild(catBtn);
@@ -506,13 +758,32 @@ function openWardrobeModal() {
     }
     if (life.money < 120) { showToast('💳 余额不足 ¥120，或者去寻齐 5 件校园宝物免费解锁！'); return; }
     life.money -= 120;
+    life.hoverUnlocked = true;
     explorer.setHoverUnlocked(true);
     renderLifeStats();
     explorer.sfx.playChime();
-    openWardrobeModal();
+    openWardrobeModal('shop');
     showToast('🛸 已解锁未来悬浮滑板！按 B 键立即在藏龙岛低空起飞！');
   });
   grid.appendChild(hovBtn);
+
+  let resetArmed = false;
+  const resetBtn = pane.querySelector('#btn-reset-save');
+  resetBtn.addEventListener('click', () => {
+    if (!resetArmed) {
+      resetArmed = true;
+      resetBtn.textContent = '⚠️ 再点一次确认清空';
+      resetBtn.style.borderColor = '#ef4444';
+      resetBtn.style.color = '#ef4444';
+      return;
+    }
+    try {
+      localStorage.removeItem(SAVE_KEY);
+      localStorage.removeItem('hbue_3d_checkins_v1');
+      localStorage.removeItem('hbue_treasures_v1');
+    } catch {}
+    window.location.reload();
+  });
 
   actModalEl.classList.remove('hidden');
 }
@@ -674,13 +945,12 @@ const ACHIEVEMENTS = [
   { id: 'hoops', name: '🏀 体育馆神射手', desc: '在室内体育馆 3D 投篮赛中得分 ≥ 4 分' },
   { id: 'photo', name: '📸 经院记忆收藏家', desc: '使用拍立得模式定格一张校园纪念照' },
 ];
-const unlockedAch = new Set();
-
 function unlockAchievement(id) {
   if (unlockedAch.has(id)) return;
   const ach = ACHIEVEMENTS.find((a) => a.id === id);
   if (!ach) return;
   unlockedAch.add(id);
+  saveGameState();
   explorer.sfx.playChime();
   weatherSys.triggerFireworksShow(10);
   showToast(`🏆 解锁称号【${ach.name}】！藏龙湖上空为你绽放庆祝烟花 🎆`);
@@ -769,6 +1039,8 @@ const extras = createCampusExtras(scene, {
   onTreasureChange(count, total, item) {
     explorer.sfx.playChime();
     if (count >= total) {
+      life.hoverUnlocked = true;
+      saveGameState();
       explorer.setHoverUnlocked(true);
       weatherSys.triggerFireworksShow(14);
       showToast(`🛸 集齐全部 ${total} 件经院秘宝！已免费解锁【未来悬浮滑板】，按 B 键低空飞跃校园！`);
@@ -829,6 +1101,11 @@ function openWishWallModal() {
     </div>
     <ul id="wish-list" class="wish-list"></ul>
   `;
+
+  const authorPrefill = actBodyEl.querySelector('#wish-author');
+  if (authorPrefill && playerProfile.nickname && playerProfile.nickname !== '经院萌新') {
+    authorPrefill.value = playerProfile.nickname;
+  }
 
   actBodyEl.querySelectorAll('.wcol-btn').forEach((b) => {
     b.addEventListener('click', () => {
@@ -1067,6 +1344,7 @@ function exitBuildingWithFade() {
 
 document.getElementById('leave-interior').addEventListener('click', exitBuildingWithFade);
 
+const hoverTouchPadEl = document.getElementById('hover-touch-pad');
 const explorer = createCampusExplorer({
   scene,
   camera,
@@ -1154,6 +1432,7 @@ const explorer = createCampusExplorer({
     } else {
       catPromptEl.classList.add('hidden');
     }
+    if (hoverTouchPadEl) hoverTouchPadEl.classList.toggle('hidden', !hovering);
     if (hovering) {
       speedBadgeEl.classList.remove('hidden');
       speedValEl.textContent = String(speedKmh || 0);
@@ -1204,8 +1483,22 @@ const explorer = createCampusExplorer({
 
 buddyPromptEl.addEventListener('click', () => explorer.triggerInviteBuddy());
 catPromptEl.addEventListener('click', () => explorer.triggerFeedCat());
-if (extras.getFoundTreasures().size >= extras.TREASURE_ITEMS.length) {
+
+// Hydrate saved player avatar, outfit, upgrades & hoverboard right after subsystems mount!
+if (life.hoverUnlocked || extras.getFoundTreasures().size >= extras.TREASURE_ITEMS.length) {
+  life.hoverUnlocked = true;
   explorer.setHoverUnlocked(true);
+}
+if (life.turboBought) explorer.setTurboUpgrade(true);
+const restoredOutfit = OUTFITS.find((o) => o.id === life.currentOutfit);
+if (restoredOutfit) {
+  explorer.applyOutfit(restoredOutfit);
+  interior.applyOutfit(restoredOutfit);
+  gameplay.setGuardImmune(Boolean(restoredOutfit.immuneWanted));
+}
+applyPlayerProfile(false);
+if (hadSavedGame) {
+  setTimeout(() => showToast(`💾 欢迎回来，${playerProfile.nickname || '经院同学'}！已自动恢复你的校园进度（¥${life.money} · ${life.credits}学分）`), 900);
 }
 
 // --- Polaroid Watermarked Photo Mode (Shortcut P) ---
@@ -1400,6 +1693,111 @@ document.querySelectorAll('.dpad-btn').forEach((btn) => {
   btn.addEventListener('pointerleave', up);
   btn.addEventListener('pointercancel', up);
 });
+
+// Mobile Collapsible Status Drawer Toggle
+const lifeStatsEl = document.getElementById('life-stats');
+const mobileHudToggleEl = document.getElementById('mobile-hud-toggle');
+const lifeStatsCloseEl = document.getElementById('life-stats-close');
+function setMobileHudOpen(open) {
+  lifeStatsEl.classList.toggle('mobile-open', open);
+  if (mobileHudToggleEl) mobileHudToggleEl.setAttribute('aria-expanded', String(open));
+}
+if (mobileHudToggleEl) {
+  mobileHudToggleEl.addEventListener('click', () => {
+    setMobileHudOpen(!lifeStatsEl.classList.contains('mobile-open'));
+  });
+}
+if (lifeStatsCloseEl) {
+  lifeStatsCloseEl.addEventListener('click', () => setMobileHudOpen(false));
+}
+lifeStatsEl.querySelectorAll('.mini-pill').forEach((b) => {
+  b.addEventListener('click', () => {
+    if (window.innerWidth <= 820) setMobileHudOpen(false);
+  });
+});
+
+// 360° Analog Virtual Joystick (Multi-touch safe via pointerId + setPointerCapture!)
+const vjoyEl = document.getElementById('vjoy');
+const vjoyKnobEl = document.getElementById('vjoy-knob');
+if (vjoyEl && vjoyKnobEl) {
+  let joyPtrId = null;
+  let joyCx = 0;
+  let joyCy = 0;
+  const MAX_R = 42;
+
+  function updateJoy(clientX, clientY) {
+    let dx = clientX - joyCx;
+    let dy = clientY - joyCy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > MAX_R) {
+      dx = (dx / dist) * MAX_R;
+      dy = (dy / dist) * MAX_R;
+    }
+    const nx = dx / MAX_R;
+    const ny = -dy / MAX_R; // Up = +forward
+    const mag = Math.hypot(nx, ny);
+    vjoyKnobEl.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+    vjoyEl.classList.toggle('sprint', mag > 0.82);
+    if (interior.isActive()) {
+      interior.setJoystick(nx, ny);
+      explorer.setJoystick(0, 0);
+    } else {
+      explorer.setJoystick(nx, ny);
+      interior.setJoystick(0, 0);
+    }
+  }
+
+  function resetJoy() {
+    joyPtrId = null;
+    vjoyKnobEl.style.transform = 'translate3d(0, 0, 0)';
+    vjoyEl.classList.remove('active', 'sprint');
+    explorer.setJoystick(0, 0);
+    interior.setJoystick(0, 0);
+  }
+
+  vjoyEl.addEventListener('pointerdown', (e) => {
+    if (joyPtrId !== null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    joyPtrId = e.pointerId;
+    vjoyEl.setPointerCapture?.(e.pointerId);
+    const rect = vjoyEl.getBoundingClientRect();
+    joyCx = rect.left + rect.width / 2;
+    joyCy = rect.top + rect.height / 2;
+    vjoyEl.classList.add('active');
+    updateJoy(e.clientX, e.clientY);
+  });
+  vjoyEl.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== joyPtrId) return;
+    e.preventDefault();
+    updateJoy(e.clientX, e.clientY);
+  });
+  vjoyEl.addEventListener('pointerup', (e) => {
+    if (e.pointerId === joyPtrId) resetJoy();
+  });
+  vjoyEl.addEventListener('pointercancel', (e) => {
+    if (e.pointerId === joyPtrId) resetJoy();
+  });
+}
+
+// Hoverboard Climb / Descend Touch & Mouse Hold Buttons
+for (const [id, key] of [['hover-up', 'up'], ['hover-down', 'down']]) {
+  const el = document.getElementById(id);
+  if (!el) continue;
+  const down = (e) => {
+    e.preventDefault();
+    el.classList.add('pressed');
+    explorer.setVirtualKey(key, true);
+  };
+  const up = () => {
+    el.classList.remove('pressed');
+    explorer.setVirtualKey(key, false);
+  };
+  el.addEventListener('pointerdown', down);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointerleave', up);
+  el.addEventListener('pointercancel', up);
+}
 
 function showBuildingCard(meta) {
   selectedBuildingMeta = meta;

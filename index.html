@@ -289,8 +289,18 @@
       <div class="wanted-evade"><i id="wanted-evade-bar"></i></div>
     </div>
 
+    <!-- Mobile Compact Status Drawer Toggle (shown only on mobile <= 820px) -->
+    <button type="button" id="mobile-hud-toggle" class="mobile-hud-toggle" aria-expanded="false" title="展开/收起校园状态与玩法菜单">
+      <span id="mhud-summary">⚡100 · 🍜88 · ¥100</span>
+      <span class="mhud-menu">☰ 功能</span>
+    </button>
+
     <!-- Top-left Campus Life RPG Status Strip (Energy, Hunger, Credits, Balance, Time) -->
     <div id="life-stats" class="life-stats" aria-label="校园生活状态">
+      <div class="lstat-mobile-head">
+        <strong id="lstat-nick">🎓 经院萌新</strong>
+        <button type="button" id="life-stats-close" aria-label="收起状态面板">收起 ×</button>
+      </div>
       <div class="lstat" title="精力值：回宿舍睡觉可回满"><span>⚡</span><div class="lbar"><i id="bar-energy" style="width:100%"></i></div><b id="val-energy">100</b></div>
       <div class="lstat" title="饱食度：去食堂窗口干饭回复"><span>🍜</span><div class="lbar"><i id="bar-hunger" class="hunger" style="width:88%"></i></div><b id="val-hunger">88</b></div>
       <div class="lstat-meta">
@@ -358,6 +368,19 @@
       <span>🛵</span>
       <strong id="speed-val">0</strong>
       <small>km/h</small>
+    </div>
+
+    <!-- Bottom-left 360° Analog Virtual Joystick (Mobile / Touch Screens — works outdoors & indoors!) -->
+    <div id="vjoy" class="vjoy" aria-label="360度虚拟摇杆">
+      <div class="vjoy-ring"></div>
+      <div id="vjoy-knob" class="vjoy-knob"></div>
+      <span class="vjoy-hint">拖动移动 · 拉满冲刺</span>
+    </div>
+
+    <!-- Hoverboard Altitude Touch Controls (shown automatically while flying hoverboard!) -->
+    <div id="hover-touch-pad" class="hover-touch-pad hidden" aria-label="悬浮滑板升降控制">
+      <button type="button" id="hover-up" class="hover-tbtn" title="爬升 (Space)">⬆️<span>爬升</span></button>
+      <button type="button" id="hover-down" class="hover-tbtn" title="下降 (C / Q)">⬇️<span>下降</span></button>
     </div>
 
     <!-- Bottom-right Game Action Buttons + Walk Pad -->
