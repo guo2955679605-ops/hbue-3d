@@ -285,6 +285,107 @@ header.brand .sub {
   padding: 0 12px;
 }
 
+/* Background Music Pill & Volume Popover */
+.bgm-pill {
+  position: relative;
+}
+.bgm-btn {
+  padding: 0 11px;
+  gap: 6px;
+}
+.bgm-btn .bgm-bars {
+  display: none;
+  align-items: flex-end;
+  gap: 2px;
+  height: 13px;
+  width: 14px;
+  justify-content: center;
+}
+.bgm-btn .bgm-bars i {
+  display: block;
+  width: 2.5px;
+  border-radius: 2px;
+  background: currentColor;
+  animation: bgmWave 0.9s ease-in-out infinite;
+}
+.bgm-btn .bgm-bars i:nth-child(1) { height: 6px; animation-delay: 0s; }
+.bgm-btn .bgm-bars i:nth-child(2) { height: 12px; animation-delay: 0.22s; }
+.bgm-btn .bgm-bars i:nth-child(3) { height: 8px; animation-delay: 0.44s; }
+.bgm-btn.playing .bgm-icon-off { display: none; }
+.bgm-btn.playing .bgm-bars { display: inline-flex; }
+.bgm-btn.waiting {
+  box-shadow: 0 0 0 0 rgba(27, 75, 138, 0.35);
+  animation: bgmPulse 2.4s ease-out infinite;
+}
+@keyframes bgmWave {
+  0%, 100% { transform: scaleY(0.45); }
+  50% { transform: scaleY(1.1); }
+}
+@keyframes bgmPulse {
+  0% { box-shadow: 0 0 0 0 rgba(27, 75, 138, 0.32); }
+  70% { box-shadow: 0 0 0 7px rgba(27, 75, 138, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(27, 75, 138, 0); }
+}
+
+.bgm-pop {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 236px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-strong);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+  pointer-events: none;
+}
+.bgm-pill:hover .bgm-pop,
+.bgm-pill:focus-within .bgm-pop {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.bgm-track {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+.bgm-track strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.bgm-track span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.bgm-vol-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.bgm-vol-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--accent);
+  height: 4px;
+  cursor: pointer;
+}
+#bgm-vol-pct {
+  min-width: 30px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Search Dropdown */
 .finder {
   position: absolute;

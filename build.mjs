@@ -36,4 +36,10 @@ fs.mkdirSync(docsDir, { recursive: true });
 fs.writeFileSync(path.join(docsDir, 'index.html'), html, 'utf-8');
 fs.writeFileSync(path.join(docsDir, '.nojekyll'), '', 'utf-8');
 
+const bgmSrc = path.join(root, 'assets/bgm.mp3');
+if (fs.existsSync(bgmSrc)) {
+  fs.copyFileSync(bgmSrc, path.join(root, 'dist/bgm.mp3'));
+  fs.copyFileSync(bgmSrc, path.join(docsDir, 'bgm.mp3'));
+}
+
 console.log(`Built ${outPath} & docs/index.html (${(Buffer.byteLength(html) / 1024).toFixed(1)} KB)`);

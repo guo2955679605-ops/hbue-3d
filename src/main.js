@@ -264,7 +264,7 @@ function updatePins() {
       item.el.style.display = 'none';
       continue;
     }
-    if ((sx < 340 && sy < 105) || (sx > w - 460 && sy < 92)) {
+    if ((sx < 340 && sy < 105) || (sx > w - 560 && sy < 92)) {
       item.el.style.display = 'none';
       continue;
     }
@@ -373,6 +373,94 @@ document.getElementById('max').addEventListener('click', () => {
   }
 });
 
+// 6b. Lyrical Background Music Player (Debussy - Clair de Lune) with Smooth Fade
+const bgmAudio = document.getElementById('bgm-audio');
+const bgmToggle = document.getElementById('bgm-toggle');
+const bgmVolume = document.getElementById('bgm-volume');
+const bgmVolPct = document.getElementById('bgm-vol-pct');
+let targetVol = Number(bgmVolume.value) / 100;
+let bgmUserPaused = false;
+let bgmFadeRaf = null;
+
+function setBgmVisual(isPlaying) {
+  bgmToggle.classList.toggle('active', isPlaying);
+  bgmToggle.classList.toggle('playing', isPlaying);
+  bgmToggle.classList.toggle('waiting', !isPlaying && !bgmUserPaused);
+}
+
+function fadeAudio(toVol, durationMs, onDone) {
+  if (bgmFadeRaf) cancelAnimationFrame(bgmFadeRaf);
+  const fromVol = bgmAudio.volume;
+  const start = performance.now();
+  function step(now) {
+    const t = Math.min(1, (now - start) / durationMs);
+    bgmAudio.volume = Math.max(0, Math.min(1, fromVol + (toVol - fromVol) * t));
+    if (t < 1) {
+      bgmFadeRaf = requestAnimationFrame(step);
+    } else {
+      bgmFadeRaf = null;
+      if (onDone) onDone();
+    }
+  }
+  bgmFadeRaf = requestAnimationFrame(step);
+}
+
+async function startBgm(isAuto = false) {
+  if (isAuto && bgmUserPaused) return;
+  try {
+    bgmAudio.volume = 0.01;
+    await bgmAudio.play();
+    setBgmVisual(true);
+    fadeAudio(targetVol, 900);
+  } catch {
+    // Browser autoplay blocked until first user gesture
+    setBgmVisual(false);
+  }
+}
+
+function stopBgm() {
+  bgmUserPaused = true;
+  setBgmVisual(false);
+  fadeAudio(0, 320, () => {
+    bgmAudio.pause();
+  });
+}
+
+function toggleBgm() {
+  if (bgmAudio.paused) {
+    bgmUserPaused = false;
+    startBgm(false);
+  } else {
+    stopBgm();
+  }
+}
+
+bgmToggle.addEventListener('click', (e) => {
+  e.stopPropagation();
+  toggleBgm();
+});
+
+bgmVolume.addEventListener('input', () => {
+  targetVol = Number(bgmVolume.value) / 100;
+  bgmVolPct.textContent = `${bgmVolume.value}%`;
+  if (!bgmAudio.paused) {
+    if (bgmFadeRaf) cancelAnimationFrame(bgmFadeRaf);
+    bgmAudio.volume = targetVol;
+  }
+});
+
+// Try gentle autoplay on load; if blocked by browser policy, fade in softly on first canvas interaction
+bgmToggle.classList.add('waiting');
+startBgm(true);
+function unlockBgmOnGesture(e) {
+  window.removeEventListener('pointerdown', unlockBgmOnGesture);
+  if (e.target && e.target.closest && e.target.closest('#bgm-wrap')) return;
+  if (bgmAudio.paused && !bgmUserPaused) {
+    startBgm(true);
+  }
+}
+window.addEventListener('pointerdown', unlockBgmOnGesture, { passive: true });
+
 // 7. Compass north snap & Zoom buttons
 document.getElementById('compass').addEventListener('click', () => {
   const offset = camera.position.clone().sub(controls.target);
@@ -466,6 +554,8 @@ window.addEventListener('keydown', (e) => {
     selectPreset(0);
   } else if (e.key === 'l' || e.key === 'L') {
     toggleLabels();
+  } else if (e.key === 'm' || e.key === 'M') {
+    toggleBgm();
   } else if (e.key === 'h' || e.key === 'H') {
     document.body.classList.toggle('hide');
   } else if (e.key === 'Escape') {

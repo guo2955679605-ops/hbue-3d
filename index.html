@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body data-light="0">
+  <audio id="bgm-audio" src="./bgm.mp3" loop preload="metadata"></audio>
   <canvas id="campus" aria-label="可旋转和缩放的湖北经济学院校园沙盘" data-engine="three.js r171"></canvas>
   <div id="overlay" aria-label="校园地点标注"></div>
   <div id="hover-tip" class="hover-tip hidden"></div>
@@ -35,6 +36,32 @@
 
   <!-- Top-Right Toolbar -->
   <div class="tools">
+    <div class="pill bgm-pill" id="bgm-wrap">
+      <button type="button" id="bgm-toggle" class="tool-btn bgm-btn" title="抒情背景音乐：德彪西《月光》 (M)">
+        <svg class="bgm-icon-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 18V5l12-2v13"/>
+          <circle cx="6" cy="18" r="3"/>
+          <circle cx="18" cy="16" r="3"/>
+        </svg>
+        <span class="bgm-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span id="bgm-label" class="hide-mobile">月光</span>
+      </button>
+      <div class="bgm-pop" id="bgm-pop" role="region" aria-label="背景音乐控制">
+        <div class="bgm-track">
+          <strong>《月光》Clair de Lune</strong>
+          <span>Claude Debussy · 抒情钢琴独奏</span>
+        </div>
+        <div class="bgm-vol-row">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          </svg>
+          <input type="range" id="bgm-volume" min="0" max="100" value="45" aria-label="背景音乐音量" />
+          <span id="bgm-vol-pct">45%</span>
+        </div>
+      </div>
+    </div>
+
     <div class="pill light-modes" role="group" aria-label="光照与氛围">
       <button type="button" class="tool-btn active" data-light="0" title="晴昼日光">
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
@@ -204,7 +231,7 @@
             <li><span>平移地图</span><b>鼠标右键拖动 / 双指滑动</b></li>
             <li><span>缩放远近</span><b>滚轮缩放 / 双指捏合</b></li>
             <li><span>探索建筑</span><b>直接点击任意楼宇或地标标注查看详情</b></li>
-            <li><span>快捷键</span><b><code>1</code>–<code>7</code> 预设视角 · <code>Home</code> 全景 · <code>L</code> 标注 · <code>H</code> 隐藏界面</b></li>
+            <li><span>快捷键</span><b><code>1</code>–<code>7</code> 预设视角 · <code>Home</code> 全景 · <code>M</code> 音乐 · <code>L</code> 标注 · <code>H</code> 隐藏界面</b></li>
           </ul>
         </section>
         <section>
@@ -213,7 +240,7 @@
             本三维沙盘基于<strong>湖北经济学院（藏龙岛校区）</strong>真实地理空间轮廓构建，位于湖北省武汉市江夏区藏龙岛开发区杨桥湖大道 8 号，校训“厚德、博学、经世、济民”。
           </p>
           <p class="muted">
-            集成真实建筑轮廓、59 处校园草坪与林地、8 座跨湖桥梁、校门与校训石、标准足球田径场、多层 PBR 玻璃幕墙与红瓦坡屋顶，支持晴昼、夕照、华灯夜景与建筑白模四种沉浸氛围。
+            集成真实建筑轮廓、59 处校园草坪与林地、8 座跨湖桥梁、校门与校训石、标准足球田径场、多层 PBR 玻璃幕墙与红瓦坡屋顶，支持晴昼、夕照、华灯夜景与建筑白模四种沉浸氛围。背景音乐选用公有领域抒情钢琴名曲《月光》（Claude Debussy - Clair de Lune）。
           </p>
         </section>
       </div>
