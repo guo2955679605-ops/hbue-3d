@@ -159,10 +159,72 @@
     <div id="bcard-metrics" class="bcard-metrics"></div>
     <p id="bcard-desc" class="bcard-desc"></p>
     <div class="bcard-actions">
-      <button type="button" id="bcard-orbit" class="bcard-btn primary">环绕观赏</button>
-      <button type="button" id="bcard-overview" class="bcard-btn">返回全景</button>
+      <button type="button" id="bcard-street" class="bcard-btn primary">🚶 街景空降</button>
+      <button type="button" id="bcard-orbit" class="bcard-btn">环绕观赏</button>
+      <button type="button" id="bcard-overview" class="bcard-btn">全景</button>
     </div>
   </aside>
+
+  <!-- Street View Exploration Game HUD (shown when in Street View mode) -->
+  <div id="street-hud" class="street-hud" aria-label="街景漫游控制">
+    <!-- Top-center Check-In Progress Pill -->
+    <div class="checkin-bar">
+      <button type="button" id="checkin-btn" class="checkin-pill" title="打开藏龙岛校园打卡图鉴">
+        <span class="checkin-dot"></span>
+        <span>校园打卡</span>
+        <strong id="checkin-count">0 / 10</strong>
+      </button>
+      <div id="checkin-drawer" class="checkin-drawer hidden" role="dialog" aria-label="藏龙岛校园打卡图鉴">
+        <div class="checkin-drawer-head">
+          <div>
+            <h3>藏龙岛校园打卡图鉴</h3>
+            <p>走近校园发光浮标自动打卡，点击任意地点可直接空降</p>
+          </div>
+          <button type="button" id="checkin-close" aria-label="关闭图鉴">×</button>
+        </div>
+        <ul id="checkin-list" class="checkin-list"></ul>
+      </div>
+    </div>
+
+    <!-- Unlock Achievement Toast -->
+    <div id="checkin-toast" class="checkin-toast hidden" role="status"></div>
+
+    <!-- Bottom-left Interactive Radar Minimap -->
+    <div class="minimap-box">
+      <canvas id="minimap-canvas" width="184" height="184" title="点击小地图任意位置瞬间空降"></canvas>
+      <div class="minimap-caption">
+        <span id="minimap-loc">藏龙岛校区</span>
+        <em>点击空降</em>
+      </div>
+    </div>
+
+    <!-- Bottom-right Touch / Mouse Walk Pad -->
+    <div class="dpad" aria-label="方向移动按钮">
+      <button type="button" class="dpad-btn up" data-key="w" title="前进 (W)">▲</button>
+      <div class="dpad-mid">
+        <button type="button" class="dpad-btn" data-key="a" title="左移 (A)">◀</button>
+        <button type="button" class="dpad-btn" data-key="s" title="后退 (S)">▼</button>
+        <button type="button" class="dpad-btn" data-key="d" title="右移 (D)">▶</button>
+      </div>
+    </div>
+
+    <!-- Bottom-center Street View Navigation Dock -->
+    <div class="street-dock">
+      <button type="button" id="exit-street" class="sdock-btn accent" title="返回高空沙盘 (Esc)">
+        <span>🗺️ 返回高空</span>
+      </button>
+      <button type="button" id="toggle-pov" class="sdock-btn" title="切换第一/第三人称 (V)">
+        <span id="pov-label">👁️ 第一人称街景</span>
+      </button>
+      <div class="sdock-sep"></div>
+      <button type="button" class="sdock-spot" data-spot="library">图书馆</button>
+      <button type="button" class="sdock-spot" data-spot="pavilion">湖心亭</button>
+      <button type="button" class="sdock-spot" data-spot="sakura">樱花大道</button>
+      <button type="button" class="sdock-spot" data-spot="motto">校训石</button>
+      <button type="button" class="sdock-spot" data-spot="west_track">运动场</button>
+      <span class="sdock-tip hide-mobile">单击地面前进 · 拖拽360°环视 · WASD行走</span>
+    </div>
+  </div>
 
   <!-- Right Rail: Compass + Zoom -->
   <aside class="rail">
@@ -197,6 +259,8 @@
 
   <!-- Bottom Camera Presets -->
   <nav class="presets" aria-label="预设视角">
+    <button type="button" id="enter-street" class="preset street-cta" title="进入谷歌街景式校园漫游网页游戏 (G)">🚶 街景漫游</button>
+    <span class="preset-sep" aria-hidden="true"></span>
     <button type="button" class="preset active" data-preset="0">全校鸟瞰</button>
     <button type="button" class="preset" data-preset="1">图书馆</button>
     <button type="button" class="preset" data-preset="2">行政楼</button>
@@ -231,7 +295,8 @@
             <li><span>平移地图</span><b>鼠标右键拖动 / 双指滑动</b></li>
             <li><span>缩放远近</span><b>滚轮缩放 / 双指捏合</b></li>
             <li><span>探索建筑</span><b>直接点击任意楼宇或地标标注查看详情</b></li>
-            <li><span>快捷键</span><b><code>1</code>–<code>7</code> 预设视角 · <code>Home</code> 全景 · <code>M</code> 音乐 · <code>L</code> 标注 · <code>H</code> 隐藏界面</b></li>
+            <li><span>街景游戏</span><b>点底部「🚶 街景漫游」或按 <code>G</code> 进入：单击地面前进 · 拖拽360°环视 · <code>WASD</code>行走 · <code>Shift</code>奔跑 · <code>V</code>切换角色视角</b></li>
+            <li><span>快捷键</span><b><code>1</code>–<code>7</code> 预设视角 · <code>G</code> 街景漫游 · <code>M</code> 音乐 · <code>L</code> 标注 · <code>H</code> 隐藏界面</b></li>
           </ul>
         </section>
         <section>

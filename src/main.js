@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CAMPUS_DATA } from './campusData.js';
 import { buildCampusScene } from './scene.js';
+import { createCampusExplorer } from './explorer.js';
 
 // --- Renderer & Scene ---
 const canvas = document.getElementById('campus');
@@ -29,7 +30,16 @@ controls.rotateSpeed = 0.65;
 controls.zoomSpeed = 0.95;
 controls.autoRotateSpeed = 0.55;
 
-const { setLightMode, setPetalsEnabled, updateScene, pickableBuildings, highlightBuilding } = buildCampusScene(scene, renderer);
+const {
+  setLightMode,
+  setPetalsEnabled,
+  setStreetViewMode,
+  updateScene,
+  pickableBuildings,
+  highlightBuilding,
+  worldQuery,
+  checkins,
+} = buildCampusScene(scene, renderer);
 
 // --- Curated Camera Presets (Keys 1-7) ---
 const PRESETS = [
@@ -122,7 +132,125 @@ const bcardMetrics = document.getElementById('bcard-metrics');
 const bcardDesc = document.getElementById('bcard-desc');
 const spinBtn = document.getElementById('spin');
 
+// --- Street View Exploration Game Engine ---
+const checkinCountEl = document.getElementById('checkin-count');
+const checkinDrawerEl = document.getElementById('checkin-drawer');
+const checkinListEl = document.getElementById('checkin-list');
+const checkinToastEl = document.getElementById('checkin-toast');
+const povLabelEl = document.getElementById('pov-label');
+const minimapLocEl = document.getElementById('minimap-loc');
+let toastTimer = null;
+let selectedBuildingMeta = null;
+
+function showToast(text) {
+  checkinToastEl.textContent = text;
+  checkinToastEl.classList.remove('hidden');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => checkinToastEl.classList.add('hidden'), 3600);
+}
+
+const explorer = createCampusExplorer({
+  scene,
+  camera,
+  canvas,
+  controls,
+  worldQuery,
+  checkins,
+  setStreetViewMode,
+  onModeChange(isStreet) {
+    if (isStreet) {
+      anim = null;
+      closeBuildingCard();
+      hoverTip.classList.add('hidden');
+      renderCheckinList();
+    } else {
+      checkinDrawerEl.classList.add('hidden');
+      // Smoothly pull back to aerial view
+      const p = PRESETS[0];
+      camera.position.set(...p.pos);
+      controls.target.set(...p.target);
+      controls.update();
+      presetBtns.forEach((b, i) => b.classList.toggle('active', i === 0));
+    }
+  },
+  onCheckinUnlock(spot, doneCount, total) {
+    renderCheckinList();
+    if (doneCount >= total) {
+      showToast(`🎓 恭喜集齐全部 ${total} 处藏龙岛校园打卡点！`);
+    } else {
+      showToast(`✨ 打卡成功：${spot.name}（${doneCount} / ${total}）`);
+    }
+  },
+  onStateUpdate({ thirdPerson }) {
+    povLabelEl.textContent = thirdPerson ? '🧑‍🎓 第三人称角色' : '👁️ 第一人称街景';
+  },
+});
+
+function renderCheckinList() {
+  const unlocked = explorer.getUnlockedIds();
+  checkinCountEl.textContent = `${unlocked.size} / ${explorer.spots.length}`;
+  checkinListEl.innerHTML = '';
+  for (const sp of explorer.spots) {
+    const done = unlocked.has(sp.id);
+    const li = document.createElement('li');
+    if (done) li.classList.add('done');
+    li.innerHTML = `
+      <div class="checkin-item-info">
+        <strong>${done ? '⭐ ' : '📍 '}${sp.name}</strong>
+        <span>${sp.hint}</span>
+      </div>
+      <span class="checkin-status">${done ? '已打卡' : '空降前往'}</span>
+    `;
+    li.addEventListener('click', () => {
+      explorer.teleportTo(sp.x, sp.z, sp.lookX, sp.lookZ);
+      checkinDrawerEl.classList.add('hidden');
+    });
+    checkinListEl.appendChild(li);
+  }
+}
+renderCheckinList();
+
+// Street View HUD Buttons
+document.getElementById('enter-street').addEventListener('click', () => {
+  explorer.enter(50, 120, 68, -18);
+});
+document.getElementById('exit-street').addEventListener('click', () => explorer.exit());
+document.getElementById('toggle-pov').addEventListener('click', () => {
+  explorer.setThirdPerson(!explorer.isThirdPerson());
+});
+document.getElementById('checkin-btn').addEventListener('click', () => {
+  checkinDrawerEl.classList.toggle('hidden');
+});
+document.getElementById('checkin-close').addEventListener('click', () => {
+  checkinDrawerEl.classList.add('hidden');
+});
+document.querySelectorAll('.sdock-spot').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const sp = explorer.spots.find((s) => s.id === btn.dataset.spot);
+    if (sp) explorer.teleportTo(sp.x, sp.z, sp.lookX, sp.lookZ);
+  });
+});
+
+// Virtual D-Pad mouse & touch bindings
+document.querySelectorAll('.dpad-btn').forEach((btn) => {
+  const k = btn.dataset.key;
+  const down = (e) => {
+    e.preventDefault();
+    btn.classList.add('pressed');
+    explorer.setVirtualKey(k, true);
+  };
+  const up = () => {
+    btn.classList.remove('pressed');
+    explorer.setVirtualKey(k, false);
+  };
+  btn.addEventListener('pointerdown', down);
+  btn.addEventListener('pointerup', up);
+  btn.addEventListener('pointerleave', up);
+  btn.addEventListener('pointercancel', up);
+});
+
 function showBuildingCard(meta) {
+  selectedBuildingMeta = meta;
   bcardBadge.textContent = CAT_LABELS[meta.cat] || '校园建筑';
   bcardTitle.textContent = meta.name;
   const chips = [];
@@ -141,6 +269,14 @@ function closeBuildingCard() {
   highlightBuilding(null);
 }
 
+document.getElementById('bcard-street').addEventListener('click', () => {
+  if (selectedBuildingMeta) {
+    explorer.enter(selectedBuildingMeta.cx, selectedBuildingMeta.cz, selectedBuildingMeta.cx, selectedBuildingMeta.cz);
+  } else {
+    explorer.enter();
+  }
+});
+
 document.getElementById('bcard-close').addEventListener('click', closeBuildingCard);
 document.getElementById('bcard-orbit').addEventListener('click', () => {
   controls.autoRotate = true;
@@ -152,6 +288,10 @@ document.getElementById('bcard-overview').addEventListener('click', () => {
 });
 
 function focusPoi(poi) {
+  if (explorer.isActive()) {
+    explorer.teleportTo(poi.x, poi.z, poi.x, poi.z);
+    return;
+  }
   focusedPoi = poi.n;
   for (const item of pinItems) {
     item.el.classList.toggle('focus', item.poi.n === focusedPoi);
@@ -170,6 +310,8 @@ function focusPoi(poi) {
     showBuildingCard({
       name: poi.n,
       cat: poi.c,
+      cx: poi.x,
+      cz: poi.z,
       desc: CAMPUS_DATA.info?.[poi.n] || '',
     });
   }
@@ -190,11 +332,12 @@ function raycastBuilding(clientX, clientY) {
 }
 
 canvas.addEventListener('pointerdown', (e) => {
+  if (explorer.isActive()) return;
   downPos = { x: e.clientX, y: e.clientY };
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (e.buttons > 0) {
+  if (explorer.isActive() || e.buttons > 0) {
     hoverTip.classList.add('hidden');
     return;
   }
@@ -213,7 +356,7 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 canvas.addEventListener('pointerup', (e) => {
-  if (!downPos) return;
+  if (explorer.isActive() || !downPos) return;
   const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
   downPos = null;
   if (dist > 6) return; // Dragged camera, not a click
@@ -241,13 +384,21 @@ function updatePins() {
   overlay.style.display = 'block';
   const w = window.innerWidth;
   const h = window.innerHeight;
+  const inStreet = explorer.isActive();
   const dist = camera.position.distanceTo(controls.target);
 
   const placed = [];
 
   for (const item of pinItems) {
     const isFocused = item.poi.n === focusedPoi;
-    if (!isFocused && item.poi.p > 1 && dist > 860) {
+    if (inStreet) {
+      // In Street View, only show nearby major landmarks within 260m so skyline stays scenic
+      const dToPlayer = camera.position.distanceTo(item.worldPos);
+      if (dToPlayer > 260 || (item.poi.p > 1 && dToPlayer > 130)) {
+        item.el.style.display = 'none';
+        continue;
+      }
+    } else if (!isFocused && item.poi.p > 1 && dist > 860) {
       item.el.style.display = 'none';
       continue;
     }
@@ -299,6 +450,23 @@ const scaleLabelEl = document.getElementById('scale-label');
 const SCALE_STEPS = [20, 50, 100, 200, 500];
 
 function updateHUD() {
+  if (explorer.isActive()) {
+    needleEl.style.transform = `rotate(${(explorer.getYaw() * 180) / Math.PI}deg)`;
+    // Display nearest campus landmark name on minimap caption
+    const p = explorer.getPosition();
+    let bestName = '藏龙岛校区';
+    let bestD = 135;
+    for (const poi of CAMPUS_DATA.pois) {
+      const d = Math.hypot(poi.x - p.x, poi.z - p.z);
+      if (d < bestD) {
+        bestD = d;
+        bestName = `${poi.n}附近`;
+      }
+    }
+    minimapLocEl.textContent = bestName;
+    return;
+  }
+
   const az = controls.getAzimuthalAngle();
   needleEl.style.transform = `rotate(${(az * 180) / Math.PI}deg)`;
 
@@ -327,10 +495,11 @@ document.querySelectorAll('.light-modes .tool-btn').forEach((btn) => {
 });
 
 // 2. Presets
-const presetBtns = document.querySelectorAll('.preset');
+const presetBtns = document.querySelectorAll('.preset[data-preset]');
 function selectPreset(idx) {
   const p = PRESETS[idx];
   if (!p) return;
+  if (explorer.isActive()) explorer.exit();
   focusedPoi = null;
   pinItems.forEach((it) => it.el.classList.remove('focus'));
   presetBtns.forEach((b, i) => b.classList.toggle('active', i === idx));
@@ -550,6 +719,9 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key >= '1' && e.key <= '7') {
     selectPreset(Number(e.key) - 1);
+  } else if (e.key === 'g' || e.key === 'G') {
+    if (explorer.isActive()) explorer.exit();
+    else explorer.enter(50, 120, 68, -18);
   } else if (e.key === 'Home') {
     selectPreset(0);
   } else if (e.key === 'l' || e.key === 'L') {
@@ -559,10 +731,18 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'h' || e.key === 'H') {
     document.body.classList.toggle('hide');
   } else if (e.key === 'Escape') {
-    infoModal.classList.add('hidden');
-    finderEl.classList.add('hidden');
-    findBtn.classList.remove('active');
-    closeBuildingCard();
+    if (!checkinDrawerEl.classList.contains('hidden')) {
+      checkinDrawerEl.classList.add('hidden');
+    } else if (!infoModal.classList.contains('hidden')) {
+      infoModal.classList.add('hidden');
+    } else if (!finderEl.classList.contains('hidden')) {
+      finderEl.classList.add('hidden');
+      findBtn.classList.remove('active');
+    } else if (explorer.isActive()) {
+      explorer.exit();
+    } else {
+      closeBuildingCard();
+    }
   }
 });
 
@@ -573,19 +753,26 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+let lastLoopTime = 0;
 function animate(now) {
   requestAnimationFrame(animate);
+  const dt = Math.min(0.05, lastLoopTime ? (now - lastLoopTime) * 0.001 : 0.016);
+  lastLoopTime = now;
 
-  if (anim) {
-    const t = Math.min(1, (now - anim.startTime) / anim.duration);
-    const k = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-    camera.position.lerpVectors(anim.startPos, anim.endPos, k);
-    controls.target.lerpVectors(anim.startTarget, anim.endTarget, k);
-    if (t >= 1) anim = null;
+  if (explorer.isActive()) {
+    explorer.update(dt, now * 0.001);
+  } else {
+    if (anim) {
+      const t = Math.min(1, (now - anim.startTime) / anim.duration);
+      const k = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      camera.position.lerpVectors(anim.startPos, anim.endPos, k);
+      controls.target.lerpVectors(anim.startTarget, anim.endTarget, k);
+      if (t >= 1) anim = null;
+    }
+    controls.update();
   }
 
   updateScene(now);
-  controls.update();
   renderer.render(scene, camera);
   updatePins();
   updateHUD();

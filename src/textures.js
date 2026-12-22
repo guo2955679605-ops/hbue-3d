@@ -219,9 +219,61 @@ export function makePlazaTexture() {
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 2);
+  tex.repeat.set(12, 9);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
+  return tex;
+}
+
+// Crisp leaf-cluster texture for lush close-up trees in Street View
+export function makeFoliageTexture() {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#dcdcdc';
+  ctx.fillRect(0, 0, S, S);
+  const rand = mulberry32(614);
+  // Layered soft organic leaf mottling
+  for (let i = 0; i < 650; i++) {
+    const x = rand() * S;
+    const y = rand() * S;
+    const rx = 4 + rand() * 9;
+    const ry = 3 + rand() * 6;
+    const shade = Math.floor(175 + rand() * 80);
+    ctx.fillStyle = `rgba(${shade},${shade},${shade},0.42)`;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rand() * Math.PI);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function makeBarkTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#6f533d';
+  ctx.fillRect(0, 0, 128, 256);
+  const rand = mulberry32(911);
+  for (let i = 0; i < 180; i++) {
+    const x = rand() * 128;
+    const y = rand() * 256;
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(42,28,18,0.38)' : 'rgba(155,126,96,0.28)';
+    ctx.fillRect(x, y, 2 + rand() * 4, 18 + rand() * 42);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 

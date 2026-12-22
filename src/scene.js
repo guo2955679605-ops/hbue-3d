@@ -11,6 +11,8 @@ import {
   makeFacadePBR,
   makeRoofTileTexture,
   makeFlatRoofTexture,
+  makeFoliageTexture,
+  makeBarkTexture,
 } from './textures.js';
 import {
   getBBox,
@@ -27,6 +29,13 @@ import {
   buildSportsTrackDetails,
   buildPitchDetails,
 } from './landmarks.js';
+import {
+  buildSkyAndHorizon,
+  buildStreetFurniture,
+  buildBuildingEntrances,
+  buildCampusStudents,
+  buildCheckinBeacons,
+} from './streetProps.js';
 
 function shapeFromPts(pts) {
   const shape = new THREE.Shape();
@@ -90,10 +99,12 @@ export function buildCampusScene(scene, renderer) {
   const D = slab.d;
   const SLAB_THICK = 38;
 
-  // --- 0. Environment IBL & Atmospheric Fog ---
+  // --- 0. Environment IBL, 3D Sky Dome (Street View) & Atmospheric Fog ---
   const envMaps = createEnvMaps(renderer);
   scene.environment = envMaps.day;
   scene.fog = new THREE.FogExp2(0xdce8f0, 0.00010);
+  const { setSkyMode, updateSky } = buildSkyAndHorizon(scene);
+  let isStreetView = false;
 
   // --- 1. Cinematic Multi-Light Rig ---
   const hemi = new THREE.HemisphereLight(0xeef6ff, 0x7c7461, 0.56);
@@ -238,12 +249,15 @@ export function buildCampusScene(scene, renderer) {
   });
   const bankStoneMat = new THREE.MeshStandardMaterial({ color: 0xd9d1c2, roughness: 0.82 });
   const exclusionPolys = [];
+  const buildingCollisionPolys = [];
+  const waterCollisionPolys = [];
   const waterEdgeSamples = []; // Used to plant weeping willows along lakeshore
 
   for (const w of waters) {
     if (w.p.length < 3) continue;
     const bb = getBBox(w.p);
     exclusionPolys.push({ pts: w.p, bb });
+    waterCollisionPolys.push({ pts: w.p, bb });
     const shape = shapeFromPts(w.p);
 
     // Clean, artifact-free shimmering water surface (no bevel Extrude self-intersection!)
@@ -561,12 +575,28 @@ export function buildCampusScene(scene, renderer) {
     }
   }
 
-  // Real OSM Bridges Across 藏龙湖 & Campus Waterways (8 Bridges)
+  // Real OSM Bridges Across 藏龙湖 & Campus Waterways (8 Bridges) + Bridge Elevation Records
+  const bridgeZones = [];
   for (const br of bridges) {
     buildBridge(br.p, br.w, { nightGlowList }, scene);
+    const [x1, z1] = br.p[0];
+    const [x2, z2] = br.p[br.p.length - 1];
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    if (len >= 6) {
+      bridgeZones.push({
+        x1, z1, x2, z2,
+        cx: (x1 + x2) * 0.5,
+        cz: (z1 + z2) * 0.5,
+        dx: x2 - x1,
+        dz: z2 - z1,
+        len,
+        halfW: br.w * 0.5 + 1.8,
+        archLift: Math.min(2.6, len * 0.045),
+      });
+    }
   }
 
-  // Lakeside Double-Eave Pavilion & Wooden Boardwalk on 藏龙湖
+  // Lakeside Double-Eave Pavilion & Wooden Boardwalk on 藏龙湖 (also walkable!)
   buildLakesidePavilion(2, -55, { nightGlowList }, scene);
 
   // Real Campus Gates, Motto Stones & Confucius Statue
@@ -653,6 +683,7 @@ export function buildCampusScene(scene, renderer) {
     const bb = getBBox(b.p);
     const obb = computeOBB(b.p);
     exclusionPolys.push({ pts: b.p, bb });
+    buildingCollisionPolys.push({ pts: b.p, bb });
 
     const shape = shapeFromPts(b.p);
     const wMat = wallMaterials[b.c] || wallMaterials.general;
@@ -917,32 +948,40 @@ export function buildCampusScene(scene, renderer) {
     }
   }
 
-  // Helper to instantiate lush 3-cluster canopy trees (trunks + 3 organic offset puffs!)
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b503b, roughness: 0.92 });
-  const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, metalness: 0.0 });
-  const puffGeo = makeOrganicPuffGeo(2.8, 2, 13);
-  const trunkGeo = new THREE.CylinderGeometry(0.45, 0.78, 4.4, 6);
+  // Helper to instantiate lush 4-cluster foliage trees with textured bark & dappled leaves
+  const barkTex = makeBarkTexture();
+  const foliageTex = makeFoliageTexture();
+  const trunkMat = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.92 });
+  const canopyMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: foliageTex,
+    roughness: 0.84,
+    metalness: 0.0,
+  });
+  const puffGeo = new THREE.SphereGeometry(2.75, 14, 10);
+  const trunkGeo = new THREE.CylinderGeometry(0.36, 0.72, 4.6, 8);
 
   function addMultiClusterTrees(list, scaleY = 1.0, spread = 1.65) {
     if (list.length === 0) return;
     const n = list.length;
     const trInst = new THREE.InstancedMesh(trunkGeo, trunkMat, n);
     trInst.castShadow = true;
-    const crInst = new THREE.InstancedMesh(puffGeo, canopyMat, n * 3);
+    const crInst = new THREE.InstancedMesh(puffGeo, canopyMat, n * 4);
     crInst.castShadow = true;
     crInst.receiveShadow = true;
 
     const dObj = new THREE.Object3D();
     const cObj = new THREE.Color();
     const offsets = [
-      [0, 5.8, 0, 1.15, 1.05 * scaleY, 1.15, 0.0],
-      [spread, 4.7, spread * 0.5, 0.85, 0.82 * scaleY, 0.85, -0.04],
-      [-spread * 0.85, 4.9, -spread * 0.65, 0.90, 0.86 * scaleY, 0.90, 0.04],
+      [0, 6.2, 0, 1.12, 0.95 * scaleY, 1.12, 0.04],
+      [spread, 4.8, spread * 0.45, 0.88, 0.78 * scaleY, 0.88, -0.03],
+      [-spread * 0.85, 5.0, -spread * 0.65, 0.92, 0.82 * scaleY, 0.92, 0.02],
+      [-spread * 0.3, 4.6, spread * 0.9, 0.80, 0.74 * scaleY, 0.80, -0.05],
     ];
 
     for (let i = 0; i < n; i++) {
       const t = list[i];
-      dObj.position.set(t.x, 2.2 * t.s, t.z);
+      dObj.position.set(t.x, 2.3 * t.s, t.z);
       dObj.rotation.set(0, t.rot, 0);
       dObj.scale.set(t.s, t.s, t.s);
       dObj.updateMatrix();
@@ -950,19 +989,19 @@ export function buildCampusScene(scene, renderer) {
 
       const cosR = Math.cos(t.rot);
       const sinR = Math.sin(t.rot);
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < 4; k++) {
         const [ox, oy, oz, sx, sy, sz, shade] = offsets[k];
         const rx = ox * cosR - oz * sinR;
         const rz = ox * sinR + oz * cosR;
         dObj.position.set(t.x + rx * t.s, oy * t.s, t.z + rz * t.s);
-        dObj.rotation.set(0, t.rot + k * 2.1, 0);
+        dObj.rotation.set(0, t.rot + k * 1.7, 0);
         dObj.scale.set(sx * t.s, sy * t.s, sz * t.s);
         dObj.updateMatrix();
-        crInst.setMatrixAt(i * 3 + k, dObj.matrix);
+        crInst.setMatrixAt(i * 4 + k, dObj.matrix);
 
         cObj.setHex(t.col);
         if (shade !== 0) cObj.offsetHSL(0, 0, shade);
-        crInst.setColorAt(i * 3 + k, cObj);
+        crInst.setColorAt(i * 4 + k, cObj);
       }
     }
     trInst.instanceMatrix.needsUpdate = true;
@@ -974,13 +1013,13 @@ export function buildCampusScene(scene, renderer) {
   addMultiClusterTrees(broadleafList, 1.0, 1.65);
   addMultiClusterTrees(cherryList, 0.88, 1.95);
 
-  // Weeping Willows along water banks (tall drooping slender domes)
+  // Weeping Willows along water banks (tall drooping slender domes with lush foliage texture)
   if (willowList.length > 0) {
     const n = willowList.length;
     const wTr = new THREE.InstancedMesh(trunkGeo, trunkMat, n);
     wTr.castShadow = true;
-    const wGeo = makeOrganicPuffGeo(3.2, 1, 77);
-    const wMat = new THREE.MeshStandardMaterial({ color: 0x7cb85e, roughness: 0.82 });
+    const wGeo = new THREE.SphereGeometry(3.1, 14, 10);
+    const wMat = new THREE.MeshStandardMaterial({ color: 0x7cb85e, map: foliageTex, roughness: 0.82 });
     const wCr = new THREE.InstancedMesh(wGeo, wMat, n * 2);
     wCr.castShadow = true;
     wCr.receiveShadow = true;
@@ -1052,7 +1091,7 @@ export function buildCampusScene(scene, renderer) {
   // Low Ornamental Shrubs & Flower Bushes
   if (shrubList.length > 0) {
     const n = shrubList.length;
-    const sGeo = makeOrganicPuffGeo(1.6, 1, 99);
+    const sGeo = new THREE.SphereGeometry(1.55, 12, 8);
     const sInst = new THREE.InstancedMesh(sGeo, canopyMat, n);
     sInst.castShadow = true;
     sInst.receiveShadow = true;
@@ -1089,13 +1128,30 @@ export function buildCampusScene(scene, renderer) {
     petalPositions[i * 3 + 2] = pz;
     petalMeta.push({ baseX: px, baseZ: pz, speed: 1.6 + rand() * 2.2, drift: 0.4 + rand() * 0.8, phase: rand() * 10 });
   }
+  // Soft cherry-blossom petal sprite texture (replaces square points in close-up Street View!)
+  const petalCanvas = document.createElement('canvas');
+  petalCanvas.width = petalCanvas.height = 64;
+  const pctx = petalCanvas.getContext('2d');
+  const pg = pctx.createRadialGradient(32, 32, 4, 32, 32, 26);
+  pg.addColorStop(0.0, 'rgba(255, 240, 246, 1)');
+  pg.addColorStop(0.55, 'rgba(255, 192, 214, 0.92)');
+  pg.addColorStop(1.0, 'rgba(255, 175, 205, 0)');
+  pctx.fillStyle = pg;
+  pctx.beginPath();
+  pctx.ellipse(32, 32, 22, 14, -0.45, 0, Math.PI * 2);
+  pctx.fill();
+  const petalTex = new THREE.CanvasTexture(petalCanvas);
+  petalTex.colorSpace = THREE.SRGBColorSpace;
+
   const petalGeo = new THREE.BufferGeometry();
   petalGeo.setAttribute('position', new THREE.BufferAttribute(petalPositions, 3));
   const petalMat = new THREE.PointsMaterial({
-    color: 0xffc6d9,
-    size: 2.6,
+    map: petalTex,
+    color: 0xffffff,
+    size: 3.0,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.9,
+    alphaTest: 0.05,
     depthWrite: false,
   });
   const petalPoints = new THREE.Points(petalGeo, petalMat);
@@ -1175,6 +1231,101 @@ export function buildCampusScene(scene, renderer) {
     });
   }
 
+  // --- 12b. Street-Level Micro Props, Building Entrances, Strolling Students & Check-in Beacons ---
+  buildStreetFurniture(scene, { roadSegList, waterEdgeSamples, buildings, isBlocked, isOnRoad });
+  buildBuildingEntrances(scene, buildings, { nightGlowList });
+  const { updateStudents } = buildCampusStudents(scene, roads);
+  const checkins = buildCheckinBeacons(scene);
+
+  // --- 12c. Ground-Level Collision & Bridge Elevation Query Engine (for Street View Game) ---
+  function getBridgeHeight(x, z) {
+    // Check all 8 real OSM cross-lake bridges
+    for (const br of bridgeZones) {
+      const rx = x - br.x1;
+      const rz = z - br.z1;
+      const proj = (rx * br.dx + rz * br.dz) / (br.len * br.len);
+      if (proj >= -0.08 && proj <= 1.08) {
+        const perp = Math.abs(rx * (-br.dz) + rz * br.dx) / br.len;
+        if (perp <= br.halfW) {
+          const t = Math.max(-0.5, Math.min(0.5, proj - 0.5));
+          return 1.48 + br.archLift * (1 - 4 * t * t);
+        }
+      }
+    }
+    // Check Lakeside Pavilion (2, -55) & wooden boardwalk connecting east to Library shoreline
+    if (Math.hypot(x - 2, z - (-55)) <= 8.5) return 2.25;
+    if (x >= 8 && x <= 25 && z >= -57.5 && z <= -52.5) return 1.62;
+    if (x >= 22 && x <= 38 && z >= -54 && z <= -45) return 1.62;
+    return null;
+  }
+
+  function isInsideBuilding(x, z, pad = 1.6) {
+    for (let i = 0; i < buildingCollisionPolys.length; i++) {
+      const b = buildingCollisionPolys[i];
+      if (x >= b.bb.minX - pad && x <= b.bb.maxX + pad && z >= b.bb.minZ - pad && z <= b.bb.maxZ + pad) {
+        if (pointInPoly(x, z, b.pts)) return true;
+      }
+    }
+    return false;
+  }
+
+  function isInsideWater(x, z) {
+    for (let i = 0; i < waterCollisionPolys.length; i++) {
+      const w = waterCollisionPolys[i];
+      if (x >= w.bb.minX && x <= w.bb.maxX && z >= w.bb.minZ && z <= w.bb.maxZ) {
+        if (pointInPoly(x, z, w.pts)) return true;
+      }
+    }
+    return false;
+  }
+
+  function canStandAt(x, z) {
+    if (Math.abs(x) > W * 0.5 - 12 || Math.abs(z) > D * 0.5 - 12) return false;
+    if (isInsideBuilding(x, z, 1.4)) return false;
+    if (getBridgeHeight(x, z) !== null) return true; // Bridges & boardwalk safely cross water!
+    if (isInsideWater(x, z)) return false;
+    return true;
+  }
+
+  function getGroundY(x, z) {
+    const bh = getBridgeHeight(x, z);
+    if (bh !== null) return bh;
+    return 0.36;
+  }
+
+  function findNearestSafeSpot(tx, tz) {
+    if (canStandAt(tx, tz)) return { x: tx, z: tz };
+    for (let r = 8; r <= 120; r += 6) {
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        const cx = tx + Math.cos(a) * r;
+        const cz = tz + Math.sin(a) * r;
+        if (canStandAt(cx, cz)) return { x: cx, z: cz };
+      }
+    }
+    return { x: -8, z: -18 }; // Safe library lakeside fallback
+  }
+
+  const worldQuery = {
+    canStandAt,
+    getGroundY,
+    findNearestSafeSpot,
+    slabW: W,
+    slabD: D,
+    groundPlaneMesh: slabMesh,
+  };
+
+  function setStreetViewMode(active) {
+    isStreetView = active;
+    setSkyMode(currentMode, active);
+    checkins.setBeaconsVisible(active);
+    // Slightly gentler fog at ground eye level so campus stays crisp and inviting
+    if (active) {
+      scene.fog.density = currentMode === 2 ? 0.00055 : 0.00042;
+    } else {
+      scene.fog.density = [0.00010, 0.00024, 0.00026, 0.00014][currentMode];
+    }
+  }
   // --- 13. Selection Highlight Outline Ring ---
   const selRingGeo = new THREE.RingGeometry(14, 17, 36);
   selRingGeo.rotateX(-Math.PI / 2);
@@ -1317,6 +1468,10 @@ export function buildCampusScene(scene, renderer) {
     }
 
     petalPoints.visible = petalsEnabled && (mode === 0 || mode === 1);
+    setSkyMode(mode, isStreetView);
+    if (isStreetView) {
+      scene.fog.density = isNight ? 0.00055 : 0.00042;
+    }
   }
 
   // --- 15. Per-Frame Living Campus Animation ---
@@ -1401,13 +1556,21 @@ export function buildCampusScene(scene, renderer) {
     if (selRing.visible) {
       selRingMat.opacity = 0.55 + Math.sin(sec * 3.5) * 0.25;
     }
+
+    // 7. Street-level living world animations (sky clouds, walking students, check-in beacons)
+    updateSky(dt);
+    updateStudents(dt, sec);
+    checkins.updateBeacons(sec);
   }
 
   return {
     setLightMode,
     setPetalsEnabled,
+    setStreetViewMode,
     updateScene,
     pickableBuildings,
     highlightBuilding,
+    worldQuery,
+    checkins,
   };
 }
