@@ -341,6 +341,8 @@ export function createCampusExtras(scene, { worldQuery, onToast, onReward, onWis
   scene.add(lanternGroup);
   let wishes = [];
   const lanternMeshes = [];
+  let wishSyncState = { status: 'syncing', lastSyncedAt: 0 };
+  let refreshPromise = null;
 
   function rebuildLanternMeshes() {
     while (lanternGroup.children.length) lanternGroup.remove(lanternGroup.children[0]);
@@ -358,32 +360,53 @@ export function createCampusExtras(scene, { worldQuery, onToast, onReward, onWis
     }
   }
 
-  async function loadWishes() {
-    // Load local cache immediately so lanterns glow on frame 1
+  function notifyWishes() {
+    if (onWishesLoaded) onWishesLoaded(wishes, { ...wishSyncState });
+  }
+
+  async function refreshWishes() {
+    if (refreshPromise) return refreshPromise;
+    wishSyncState = { ...wishSyncState, status: 'syncing' };
+    notifyWishes();
+    refreshPromise = (async () => {
+      try {
+        const ctrl = new AbortController();
+        const tm = setTimeout(() => ctrl.abort(), 7000);
+        const res = await fetch(`${WISH_API_URL}?_t=${Date.now()}`, {
+          cache: 'no-store',
+          signal: ctrl.signal,
+        });
+        clearTimeout(tm);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.ok && Array.isArray(data.wishes)) {
+            wishes = data.wishes.length > 0 ? data.wishes : FALLBACK_WISHES.slice();
+            try { localStorage.setItem(LOCAL_WISH_KEY, JSON.stringify(wishes)); } catch {}
+            wishSyncState = { status: 'online', lastSyncedAt: Date.now() };
+            rebuildLanternMeshes();
+            notifyWishes();
+            return { synced: true, wishes };
+          }
+        }
+      } catch {
+        // Offline / network blocked fallback
+      }
+      wishSyncState = { status: 'offline', lastSyncedAt: wishSyncState.lastSyncedAt };
+      notifyWishes();
+      return { synced: false, wishes };
+    })().finally(() => {
+      refreshPromise = null;
+    });
+    return refreshPromise;
+  }
+
+  function initWishes() {
     let local = [];
     try { local = JSON.parse(localStorage.getItem(LOCAL_WISH_KEY) || '[]'); } catch {}
     wishes = local.length ? local : FALLBACK_WISHES.slice();
     rebuildLanternMeshes();
-    if (onWishesLoaded) onWishesLoaded(wishes);
-
-    // Sync with live Cloudflare Worker KV cloud wall!
-    try {
-      const ctrl = new AbortController();
-      const tm = setTimeout(() => ctrl.abort(), 5000);
-      const res = await fetch(WISH_API_URL, { signal: ctrl.signal });
-      clearTimeout(tm);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.ok && Array.isArray(data.wishes) && data.wishes.length > 0) {
-          wishes = data.wishes;
-          try { localStorage.setItem(LOCAL_WISH_KEY, JSON.stringify(wishes)); } catch {}
-          rebuildLanternMeshes();
-          if (onWishesLoaded) onWishesLoaded(wishes);
-        }
-      }
-    } catch {
-      // Offline / network fallback already active seamlessly
-    }
+    notifyWishes();
+    refreshWishes();
   }
 
   async function postWish(author, text, colorHex) {
@@ -398,33 +421,47 @@ export function createCampusExtras(scene, { worldQuery, onToast, onReward, onWis
     };
     // Optimistically add locally immediately
     const localItem = { id: 'loc_' + Date.now(), ...payload, ts: Date.now() };
-    wishes = [localItem, ...wishes].slice(0, 60);
+    wishes = [localItem, ...wishes].slice(0, 80);
     try { localStorage.setItem(LOCAL_WISH_KEY, JSON.stringify(wishes)); } catch {}
     rebuildLanternMeshes();
-    if (onWishesLoaded) onWishesLoaded(wishes);
+    notifyWishes();
 
-    // Persist to live Cloudflare Workers KV cloud!
+    // Persist to live Cloudflare Workers + D1 strong-consistency cloud!
     try {
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), 7000);
       const res = await fetch(WISH_API_URL, {
         method: 'POST',
+        cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: ctrl.signal,
       });
+      clearTimeout(tm);
       if (res.ok) {
         const data = await res.json();
         if (data.ok && Array.isArray(data.wishes)) {
           wishes = data.wishes;
           try { localStorage.setItem(LOCAL_WISH_KEY, JSON.stringify(wishes)); } catch {}
+          wishSyncState = { status: 'online', lastSyncedAt: Date.now() };
           rebuildLanternMeshes();
-          if (onWishesLoaded) onWishesLoaded(wishes);
+          notifyWishes();
           return { synced: true };
         }
       }
     } catch {}
+    wishSyncState = { status: 'offline', lastSyncedAt: wishSyncState.lastSyncedAt };
+    notifyWishes();
     return { synced: false };
   }
 
-  loadWishes();
+  initWishes();
+  // Silently refresh cloud wish lanterns every 25s while tab is visible
+  setInterval(() => {
+    if (typeof document !== 'undefined' && !document.hidden) {
+      refreshWishes();
+    }
+  }, 25000);
 
   // --- D. West Track 400m Campus Sports Day Sprint Race! ---
   // Oval waypoints aligned around 西区运动场 (cx = -261.8, cz = 319.5)
@@ -666,6 +703,8 @@ export function createCampusExtras(scene, { worldQuery, onToast, onReward, onWis
     hasCat: () => Boolean(petCat),
     checkPunchGeese,
     getWishes: () => wishes,
+    refreshWishes,
+    getWishSyncState: () => ({ ...wishSyncState }),
     postWish,
     startTrackRace,
     stopTrackRace,

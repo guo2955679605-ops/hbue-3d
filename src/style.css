@@ -2132,6 +2132,50 @@ body.photo-filter-cinema #campus { filter: contrast(1.12) saturate(0.92) hue-rot
   flex-direction: column;
   gap: 7px;
 }
+.wish-sync-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wish-sync-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(100, 116, 139, 0.12);
+  color: var(--muted);
+}
+.wish-sync-pill.online {
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+}
+.wish-sync-pill.offline {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+}
+.wish-refresh-btn {
+  appearance: none;
+  border: 1px solid rgba(100, 116, 139, 0.24);
+  background: rgba(100, 116, 139, 0.08);
+  color: var(--ink);
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.wish-refresh-btn:hover {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+.wish-refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
 .wish-item {
   padding: 9px 11px;
   border-radius: 11px;

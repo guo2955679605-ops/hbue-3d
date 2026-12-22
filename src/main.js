@@ -291,8 +291,14 @@ const CLASS_QUIZZES = [
   },
 ];
 
+let onActivityModalClose = null;
 function closeActivityModal() {
   actModalEl.classList.add('hidden');
+  if (onActivityModalClose) {
+    const fn = onActivityModalClose;
+    onActivityModalClose = null;
+    fn();
+  }
 }
 document.getElementById('act-close').addEventListener('click', closeActivityModal);
 document.getElementById('act-backdrop').addEventListener('click', closeActivityModal);
@@ -736,9 +742,13 @@ setInterval(() => {
   }
 }, 28000);
 
+let activeWishRender = null;
 const extras = createCampusExtras(scene, {
   worldQuery,
   onToast: showToast,
+  onWishesLoaded() {
+    if (activeWishRender) activeWishRender();
+  },
   onReward(m, c) {
     life.money += m;
     life.credits += c;
@@ -774,10 +784,27 @@ const extras = createCampusExtras(scene, {
   },
 });
 
+function formatWishTime(ts) {
+  if (!ts) return '藏龙湖';
+  const diff = Math.max(0, Date.now() - Number(ts));
+  if (diff < 60000) return '刚刚';
+  if (diff < 3600000) return `${Math.floor(diff / 60000)}分钟前`;
+  if (diff < 86400000) return `${Math.floor(diff / 3600000)}小时前`;
+  const d = new Date(Number(ts));
+  if (Number.isNaN(d.getTime())) return '藏龙湖';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 // Cloud Wish Lantern & Alumni Message Wall Modal
 function openWishWallModal() {
+  if (onActivityModalClose) {
+    const prev = onActivityModalClose;
+    onActivityModalClose = null;
+    prev();
+  }
   let chosenColor = 0xfbbf24;
-  actSubEl.textContent = 'Cloudflare 全球云端同步 · 藏龙湖水上发光莲花河灯';
+  actSubEl.textContent = 'Cloudflare D1 强一致实时云端同步 · 藏龙湖水上发光莲花河灯';
   actTitleEl.textContent = '🏮 藏龙湖云端许愿河灯 & 校友留言墙';
   actBodyEl.innerHTML = `
     <div class="wish-form">
@@ -796,6 +823,10 @@ function openWishWallModal() {
         <button type="button" id="wish-submit" class="bcard-btn primary" style="flex:0 0 auto;padding:7px 16px">🏮 放飞云端河灯</button>
       </div>
     </div>
+    <div class="wish-sync-bar">
+      <span id="wish-sync-pill" class="wish-sync-pill syncing">⏳ 正在同步云端最新留言...</span>
+      <button type="button" id="wish-refresh" class="wish-refresh-btn">🔄 刷新</button>
+    </div>
     <ul id="wish-list" class="wish-list"></ul>
   `;
 
@@ -809,14 +840,40 @@ function openWishWallModal() {
 
   function renderWishItems() {
     const ul = actBodyEl.querySelector('#wish-list');
+    const pill = actBodyEl.querySelector('#wish-sync-pill');
     if (!ul) return;
+    const list = extras.getWishes();
+    const st = extras.getWishSyncState();
+    if (pill) {
+      pill.className = `wish-sync-pill ${st.status}`;
+      if (st.status === 'online') {
+        pill.textContent = `🟢 云端实时已连接 · 全校可见（共 ${list.length} 条）`;
+      } else if (st.status === 'syncing') {
+        pill.textContent = `⏳ 正在拉取云端最新留言...（当前 ${list.length} 条）`;
+      } else {
+        pill.textContent = '🟠 离线模式（仅本机可见，当前网络无法连通云端接口）';
+      }
+    }
+
     ul.innerHTML = '';
-    for (const w of extras.getWishes()) {
+    for (const w of list) {
       const hex = '#' + (w.color || 0xfbbf24).toString(16).padStart(6, '0');
       const li = document.createElement('li');
       li.className = 'wish-item';
       li.style.borderLeftColor = hex;
-      li.innerHTML = `<div class="wish-item-head"><strong>🏮 ${w.author}</strong><span>藏龙湖 · 点击前往赏灯</span></div><p>${w.text}</p>`;
+
+      const head = document.createElement('div');
+      head.className = 'wish-item-head';
+      const strong = document.createElement('strong');
+      strong.textContent = `🏮 ${w.author || '经院同学'}`;
+      const meta = document.createElement('span');
+      meta.textContent = `${formatWishTime(w.ts)} · 点击赏灯`;
+      head.append(strong, meta);
+
+      const p = document.createElement('p');
+      p.textContent = w.text || '';
+      li.append(head, p);
+
       li.addEventListener('click', () => {
         closeActivityModal();
         if (interior.isActive()) exitBuildingWithFade();
@@ -826,17 +883,47 @@ function openWishWallModal() {
       ul.appendChild(li);
     }
   }
-  renderWishItems();
 
-  actBodyEl.querySelector('#wish-submit').addEventListener('click', async () => {
+  activeWishRender = renderWishItems;
+  renderWishItems();
+  extras.refreshWishes();
+
+  const pollTimer = setInterval(() => {
+    if (!document.hidden && !actModalEl.classList.contains('hidden')) {
+      extras.refreshWishes();
+    }
+  }, 10000);
+  onActivityModalClose = () => {
+    activeWishRender = null;
+    clearInterval(pollTimer);
+  };
+
+  const refreshBtn = actBodyEl.querySelector('#wish-refresh');
+  refreshBtn.addEventListener('click', async () => {
+    refreshBtn.disabled = true;
+    refreshBtn.textContent = '⏳ 刷新中...';
+    const res = await extras.refreshWishes();
+    refreshBtn.disabled = false;
+    refreshBtn.textContent = '🔄 刷新';
+    showToast(res.synced ? `✅ 已同步云端最新留言（共 ${res.wishes.length} 条）` : '⚠️ 当前网络暂时无法连通云端接口，显示本地缓存');
+  });
+
+  const submitBtn = actBodyEl.querySelector('#wish-submit');
+  submitBtn.addEventListener('click', async () => {
     const author = actBodyEl.querySelector('#wish-author').value.trim() || '经院同学';
     const text = actBodyEl.querySelector('#wish-text').value.trim();
     if (!text) { showToast('请先写下一句心愿或留言哦~'); return; }
     actBodyEl.querySelector('#wish-text').value = '';
+    submitBtn.disabled = true;
     const res = await extras.postWish(author, text, chosenColor);
+    submitBtn.disabled = false;
     explorer.sfx.playChime();
     renderWishItems();
-    showToast(res.synced ? '🏮 你的许愿河灯已同步至云端并点亮在藏龙湖上！全校校友都能看到！' : '🏮 河灯已点亮在藏龙湖水面！');
+    showToast(
+      res.synced
+        ? '🏮 你的许愿河灯已实时同步至云端（秒级可见），全校校友打开即看！'
+        : '⚠️ 当前网络未能连上云端，河灯暂仅保存在你本机浏览器中'
+    );
     showBroadcast(`${author} 在藏龙湖放飞了一盏许愿河灯：“${text.slice(0, 26)}”`);
   });
 
