@@ -1,0 +1,5 @@
+node_modules/
+serve.py
+.DS_Store
+Thumbs.db
+*.log
