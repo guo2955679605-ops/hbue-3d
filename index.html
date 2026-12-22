@@ -114,6 +114,18 @@
           <circle cx="12" cy="12" r="1.4" fill="currentColor"/>
         </svg>
       </button>
+      <button type="button" id="weather-btn" class="tool-btn" title="武汉四季天气切换：晴 / 雨 / 雪 (R)">
+        <span id="weather-icon">☀️</span>
+      </button>
+      <button type="button" id="fireworks-btn" class="tool-btn" title="燃放藏龙湖 3D 烟花盛典！">
+        <span>🎆</span>
+      </button>
+      <button type="button" id="photo-btn" class="tool-btn" title="校园拍立得水印拍照 (P)">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+      </button>
       <button type="button" id="spin" class="tool-btn" title="自动环绕">
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
@@ -145,6 +157,34 @@
       </div>
       <div class="finder-meta" id="finder-count">共 78 处校园地标</div>
       <ul id="results" class="results"></ul>
+    </div>
+  </div>
+
+  <!-- Polaroid Camera Mode Overlay (Shortcut P) -->
+  <div id="photo-ui" class="photo-ui hidden" aria-label="拍立得拍照模式">
+    <div class="photo-frame" aria-hidden="true">
+      <span class="pf-tl"></span><span class="pf-tr"></span><span class="pf-bl"></span><span class="pf-br"></span>
+      <div class="pf-mark">湖北经济学院 · 藏龙岛校区 · 拍立得取景</div>
+    </div>
+    <div class="photo-bar">
+      <button type="button" class="pfilter active" data-filter="none">原图</button>
+      <button type="button" class="pfilter" data-filter="sakura">🌸 樱花</button>
+      <button type="button" class="pfilter" data-filter="film">🌇 胶片</button>
+      <button type="button" class="pfilter" data-filter="cinema">🎬 蓝调</button>
+      <button type="button" id="photo-snap" class="photo-snap">📸 咔嚓定格</button>
+      <button type="button" id="photo-exit" class="pfilter">退出</button>
+    </div>
+  </div>
+
+  <!-- Polaroid Result Preview Modal -->
+  <div id="polaroid-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="拍立得相片预览">
+    <div class="modal-backdrop" id="polaroid-backdrop"></div>
+    <div class="polaroid-dialog">
+      <img id="polaroid-img" alt="湖北经济学院拍立得纪念照" />
+      <div class="polaroid-actions">
+        <a id="polaroid-download" class="bcard-btn primary" download="HBUE-藏龙岛纪念照.png">⬇️ 保存高清拍立得</a>
+        <button type="button" id="polaroid-close" class="bcard-btn">继续游览</button>
+      </div>
     </div>
   </div>
 
@@ -219,6 +259,14 @@
       </div>
     </div>
 
+    <!-- Top-center Security Wanted Stars Badge (hidden when 0★) -->
+    <div id="wanted-badge" class="wanted-badge hidden" role="status">
+      <span class="wanted-siren">🚨</span>
+      <span>保卫处关注</span>
+      <strong id="wanted-stars">★☆☆</strong>
+      <div class="wanted-evade"><i id="wanted-evade-bar"></i></div>
+    </div>
+
     <!-- Top-left Campus Life RPG Status Strip (Energy, Hunger, Credits, Balance, Time) -->
     <div id="life-stats" class="life-stats" aria-label="校园生活状态">
       <div class="lstat" title="精力值：回宿舍睡觉可回满"><span>⚡</span><div class="lbar"><i id="bar-energy" style="width:100%"></i></div><b id="val-energy">100</b></div>
@@ -227,6 +275,42 @@
         <span title="已修学分：教学楼上课/图书馆自习获得">📚 <b id="val-credits">0</b> 学分</span>
         <span title="校园一卡通余额">💳 ¥<b id="val-money">100</b></span>
         <span title="校园时间">⏰ <b id="val-clock">09:00</b></span>
+      </div>
+      <div class="lstat-btns">
+        <button type="button" id="btn-quest-deliv" class="mini-pill" title="接单送校园外卖赚 ¥25">🛵 外卖</button>
+        <button type="button" id="btn-quest-rush" class="mini-pill" title="开启早八极限冲刺挑战">⏰ 早八</button>
+        <button type="button" id="btn-shop" class="mini-pill" title="打开换装衣柜与校园商店">👔 衣柜</button>
+        <button type="button" id="btn-achieve" class="mini-pill" title="查看经院成就称号与烟花盛典">🏆 成就</button>
+      </div>
+    </div>
+
+    <!-- Active Quest Countdown Card -->
+    <div id="quest-card" class="quest-card hidden">
+      <div class="quest-head">
+        <strong id="quest-title">🛵 跑腿外卖</strong>
+        <span id="quest-time" class="quest-time">75s</span>
+      </div>
+      <p id="quest-desc"></p>
+      <button type="button" id="quest-cancel" class="quest-cancel">放弃任务</button>
+    </div>
+
+    <!-- Invite Student Buddy with Milk Tea Prompt -->
+    <button type="button" id="buddy-prompt" class="buddy-prompt hidden"></button>
+
+    <!-- 3D Gym Basketball Shooting Minigame HUD -->
+    <div id="hoops-hud" class="hoops-hud hidden">
+      <div class="hoops-top">
+        <span>⏱️ <b id="hoops-time">30.0</b>s</span>
+        <span>🏀 得分 <b id="hoops-score">0</b></span>
+        <span id="hoops-streak" class="hoops-streak"></span>
+      </div>
+      <div class="hoops-meter">
+        <div class="hoops-sweet"></div>
+        <div id="hoops-needle" class="hoops-needle"></div>
+      </div>
+      <div class="hoops-btns">
+        <button type="button" id="hoops-shoot" class="bcard-btn primary">🏀 绿区出手投篮 (Space)</button>
+        <button type="button" id="hoops-quit" class="bcard-btn">结束</button>
       </div>
     </div>
 
@@ -276,9 +360,9 @@
       <button type="button" class="sdock-spot" data-door="dorm">🛏️ 宿舍</button>
       <button type="button" class="sdock-spot" data-door="canteen">🍜 食堂</button>
       <button type="button" class="sdock-spot" data-door="teaching">🏫 教学楼</button>
-      <button type="button" class="sdock-spot" data-door="library">📚 图书馆</button>
-      <button type="button" class="sdock-spot" data-spot="pavilion">湖心亭</button>
-      <span class="sdock-tip hide-mobile">WASD行走 · E进建筑 · 空格挥拳 · F抢车 · Shift加速</span>
+      <button type="button" class="sdock-spot" data-door="stadium">🏀 体育馆</button>
+      <button type="button" class="sdock-spot" data-spot="boat_dock">🦢 游船码头</button>
+      <span class="sdock-tip hide-mobile">WASD走 · E进楼 · 空格拳 · F抢车/开船 · T请奶茶 · P拍立得</span>
     </div>
   </div>
 

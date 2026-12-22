@@ -17,6 +17,8 @@ export function createCampusExplorer({
   onStateUpdate,
   onToast,
   onRequestEnterBuilding,
+  onInviteBuddy,
+  getGameplay,
 }) {
   let active = false;
   let thirdPerson = true; // Default to stylish 3rd-person campus game view (V toggles 1st-person Street View!)
@@ -38,12 +40,16 @@ export function createCampusExplorer({
   let punchHitTriggered = false;
   let camShake = 0;
 
-  // E-Scooter Riding State
+  // E-Scooter & Swan Boat Riding State
   let currentScooter = null;
+  let currentBoat = null;
   let scooterSpeed = 0;
   let scooterSteer = 0;
   let nearbyScooter = null;
+  let nearbyBoat = null;
+  let nearbyNpc = null;
   let nearbyEntrance = null;
+  let turboUpgraded = false;
   let paused = false;
 
   // Click-to-walk / click-to-ride target (Google Street View style glide)
@@ -142,30 +148,59 @@ export function createCampusExplorer({
     }
   }
 
-  // --- 4. Combat, Hijacking, Riding & Horn Actions ---
+  // --- 4. Combat, Hijacking, Riding, Boating, Buddy & Horn Actions ---
   function triggerPunch() {
-    if (!active || currentScooter || punchTimer > 0.08) return;
+    if (!active || paused || currentScooter || currentBoat || punchTimer > 0.08) return;
     punchTimer = PUNCH_DUR;
     punchSide = -punchSide;
     punchHitTriggered = false;
     clickTarget = null;
-    // Snap hero facing forward toward camera look direction when throwing punch
     avatarYaw = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));
     sfx.playSwing();
   }
 
   function triggerHorn() {
-    if (!active) return;
+    if (!active || paused) return;
     sfx.playHorn();
     if (sandbox) {
       sandbox.honkAt(pos.x, pos.z, 16);
     }
   }
 
+  function triggerInviteBuddy() {
+    if (!active || paused || !nearbyNpc) return;
+    if (onInviteBuddy) onInviteBuddy(nearbyNpc);
+  }
+
   function toggleRideOrHijack() {
-    if (!active || !sandbox) return;
+    if (!active || paused || !sandbox) return;
+    const gp = getGameplay ? getGameplay() : null;
+
+    // 1. Disembark from Swan Boat onto nearest safe shoreline
+    if (currentBoat) {
+      const boat = currentBoat;
+      boat.meshObj.driverMount.remove(hero.root);
+      scene.add(hero.root);
+      hero.root.position.set(0, 0, 0);
+      hero.root.rotation.set(0, 0, 0);
+      hero.shadow.visible = true;
+      boat.meshObj.wake.material.opacity = 0;
+      boat.playerOwned = false;
+
+      const land = worldQuery.findNearestSafeSpot(pos.x, pos.z);
+      pos.set(land.x, worldQuery.getGroundY(land.x, land.z), land.z);
+      if (gp) gp.unmountBuddyTo(pos.x, pos.z);
+      currentBoat = null;
+      scooterSpeed = 0;
+      scooterSteer = 0;
+      hero.root.visible = thirdPerson;
+      notifyState();
+      if (onToast) onToast('🏖️ 已停靠天鹅游船登岸！');
+      return;
+    }
+
+    // 2. Dismount from E-Scooter
     if (currentScooter) {
-      // Dismount gracefully beside scooter!
       const sc = currentScooter;
       sc.meshObj.seatMount.remove(hero.root);
       scene.add(hero.root);
@@ -174,60 +209,86 @@ export function createCampusExplorer({
       hero.shadow.visible = true;
 
       sandbox.releaseScooter(sc, pos.x, pos.y, pos.z, avatarYaw);
-      // Step hero cleanly 1.3m to left side of scooter
       const sideX = pos.x - Math.cos(avatarYaw) * 1.35;
       const sideZ = pos.z + Math.sin(avatarYaw) * 1.35;
       if (worldQuery.canStandAt(sideX, sideZ)) {
         pos.x = sideX;
         pos.z = sideZ;
       }
+      if (gp) gp.unmountBuddyTo(pos.x, pos.z);
       currentScooter = null;
       scooterSpeed = 0;
       scooterSteer = 0;
       clickTarget = null;
       hero.root.visible = thirdPerson;
-      if (onStateUpdate) notifyState();
+      notifyState();
       if (onToast) onToast('🚶 已停好电动车，继续步行漫游');
       return;
     }
 
-    // Look for nearest scooter (parked OR ridden by NPC!)
-    const target = sandbox.findNearestScooter(pos.x, pos.z, 6.8);
-    if (!target) {
-      if (onToast) onToast('🛵 附近没有电动车，走近路边或追上骑车路人按 F 抢车！');
+    // 3. Board nearby Swan Boat on 藏龙湖!
+    const boatTarget = gp ? gp.findNearestBoat(pos.x, pos.z, 15.0) : null;
+    const scTarget = sandbox.findNearestScooter(pos.x, pos.z, 6.8);
+    if (boatTarget && (!scTarget || Math.hypot(boatTarget.x - pos.x, boatTarget.z - pos.z) < Math.hypot(scTarget.x - pos.x, scTarget.z - pos.z) + 3.0)) {
+      currentBoat = boatTarget;
+      boatTarget.playerOwned = true;
+      pos.set(boatTarget.x, 0.42, boatTarget.z);
+      avatarYaw = boatTarget.yaw;
+      scooterSpeed = 0;
+      clickTarget = null;
+
+      scene.remove(hero.root);
+      boatTarget.meshObj.driverMount.add(hero.root);
+      hero.root.position.set(0, 0, 0);
+      hero.root.rotation.set(0, 0, 0);
+      hero.shadow.visible = false;
+      hero.setPose('sit', 0);
+      hero.root.visible = true;
+      if (gp) gp.mountBuddyOnBoat(boatTarget);
+      if (!thirdPerson) thirdPerson = true;
+
+      targetYaw = yaw = Math.atan2(-Math.sin(avatarYaw), -Math.cos(avatarYaw));
+      targetPitch = -0.10;
+      sfx.playChime();
+      if (onToast) onToast('🦢 登上藏龙湖白天鹅电动游船！WASD 泛舟湖面 · E 鸣船笛 · F 靠岸下船');
+      notifyState();
       return;
     }
 
-    const { scooter, wasHijack } = sandbox.claimScooter(target, pos.x, pos.z);
+    // 4. Mount or Hijack nearby E-Scooter!
+    if (!scTarget) {
+      if (onToast) onToast('🛵 附近没有电动车或游船，去路边抢车或去湖心亭码头开天鹅船吧！');
+      return;
+    }
+
+    const { scooter, wasHijack } = sandbox.claimScooter(scTarget, pos.x, pos.z);
     currentScooter = scooter;
     pos.set(scooter.x, scooter.y, scooter.z);
     avatarYaw = scooter.yaw;
     scooterSpeed = wasHijack ? 4.0 : 0;
     clickTarget = null;
 
-    // Seat Hero cleanly onto scooter's seatMount
     scene.remove(hero.root);
     scooter.meshObj.seatMount.add(hero.root);
     hero.root.position.set(0, 0, 0);
     hero.root.rotation.set(0, 0, 0);
     hero.shadow.visible = false;
     hero.setPose('sit', 0);
-    hero.root.visible = true; // Always show seated rider on scooter!
+    hero.root.visible = true;
+    if (gp) gp.mountBuddyOnScooter(scooter);
 
-    // Auto-switch to cool 3rd-person chase camera when riding an e-scooter
     if (!thirdPerson) thirdPerson = true;
-
-    // Align camera nicely behind scooter
     targetYaw = yaw = Math.atan2(-Math.sin(avatarYaw), -Math.cos(avatarYaw));
     targetPitch = -0.10;
 
     if (wasHijack) {
       sfx.playBonk();
       camShake = 0.25;
-      if (onToast) onToast('⚡ 成功抢到小电驴！W加速 · A/D转向 · Shift涡轮 · E按喇叭 · F下车');
+      if (gp) gp.reportMischief(1, pos, sfx);
+      if (onToast) onToast('⚡ 抢走一辆小电驴！W加速 · A/D压弯 · Shift极速 · E喇叭 · F下车');
     } else {
       sfx.playChime();
-      if (onToast) onToast('🛵 骑上校园小电驴！W加速 · A/D压弯 · Shift极速飙车 · E按喇叭');
+      if (onToast) onToast(gp && gp.hasBuddy() ? '🛵 带着同行伙伴骑上小电驴兜风啦！' : '🛵 骑上校园小电驴！W加速 · A/D压弯 · Shift极速飙车');
     }
     notifyState();
   }
@@ -238,18 +299,20 @@ export function createCampusExplorer({
         active,
         thirdPerson,
         riding: Boolean(currentScooter),
+        sailing: Boolean(currentBoat),
         speedKmh: Math.round(Math.abs(scooterSpeed) * 3.6),
         nearbyScooter: nearbyScooter
           ? { isHijack: Boolean(nearbyScooter.rider) }
           : null,
+        nearbyBoat,
+        nearbyNpc,
         nearbyEntrance,
       });
     }
   }
 
   function tryEnterNearbyBuilding() {
-    if (!active || paused || !nearbyEntrance) return false;
-    // Auto-park scooter cleanly outside before stepping inside!
+    if (!active || paused || currentBoat || !nearbyEntrance) return false;
     if (currentScooter) toggleRideOrHijack();
     if (onRequestEnterBuilding) {
       onRequestEnterBuilding(nearbyEntrance);
@@ -354,7 +417,7 @@ export function createCampusExplorer({
     mctx.clearRect(0, 0, size, size);
     mctx.drawImage(minimapBase, 0, 0);
 
-    // Draw campus e-scooters as cute bright green dots so players can spot rides easily!
+    // Draw campus e-scooters (green), swan boats (cyan), security guards (red), and active quest goal (gold!)
     if (sandbox) {
       mctx.fillStyle = '#10b981';
       for (const sc of sandbox.scooters) {
@@ -362,6 +425,41 @@ export function createCampusExplorer({
         const [sx, sy] = toPx(sc.x, sc.z);
         mctx.beginPath();
         mctx.arc(sx, sy, 2.0, 0, Math.PI * 2);
+        mctx.fill();
+      }
+    }
+    const gp = getGameplay ? getGameplay() : null;
+    if (gp) {
+      // Swan Boats
+      mctx.fillStyle = '#06b6d4';
+      for (const bt of gp.boats) {
+        const [bx, by] = toPx(bt.x, bt.z);
+        mctx.beginPath();
+        mctx.arc(bx, by, 3.0, 0, Math.PI * 2);
+        mctx.fill();
+      }
+      // Chasing Guards when Wanted!
+      if (gp.getWantedLevel() > 0) {
+        mctx.fillStyle = '#ef4444';
+        for (const gd of gp.guards) {
+          const [gx, gy] = toPx(gd.x, gd.z);
+          mctx.beginPath();
+          mctx.arc(gx, gy, 3.4, 0, Math.PI * 2);
+          mctx.fill();
+        }
+      }
+      // Active Quest Destination Pulsing Gold Ring
+      const q = gp.getActiveQuest();
+      if (q) {
+        const [qx, qy] = toPx(q.x, q.z);
+        mctx.strokeStyle = '#f59e0b';
+        mctx.lineWidth = 2.4;
+        mctx.beginPath();
+        mctx.arc(qx, qy, 6.5, 0, Math.PI * 2);
+        mctx.stroke();
+        mctx.fillStyle = '#fbbf24';
+        mctx.beginPath();
+        mctx.arc(qx, qy, 3.2, 0, Math.PI * 2);
         mctx.fill();
       }
     }
@@ -512,8 +610,9 @@ export function createCampusExplorer({
     if (k === 'shift') keys.shift = true;
     if (k === 'v') setThirdPerson(!thirdPerson);
     if (k === 'f') toggleRideOrHijack();
+    if (k === 't') triggerInviteBuddy();
     if (k === 'e') {
-      if (!currentScooter && nearbyEntrance) {
+      if (!currentScooter && !currentBoat && nearbyEntrance) {
         tryEnterNearbyBuilding();
       } else {
         triggerHorn();
@@ -521,7 +620,7 @@ export function createCampusExplorer({
     }
     if (k === 'j' || e.code === 'Space') {
       if (e.code === 'Space') e.preventDefault();
-      if (currentScooter) triggerHorn();
+      if (currentScooter || currentBoat) triggerHorn();
       else triggerPunch();
     }
   });
@@ -589,7 +688,7 @@ export function createCampusExplorer({
 
   function exit() {
     if (!active) return;
-    if (currentScooter) toggleRideOrHijack();
+    if (currentScooter || currentBoat) toggleRideOrHijack();
     active = false;
     dragging = false;
     clickTarget = null;
@@ -623,21 +722,77 @@ export function createCampusExplorer({
     pitch += (targetPitch - pitch) * Math.min(1, dt * 14);
     if (camShake > 0) camShake = Math.max(0, camShake - dt * 1.4);
 
-    // Check nearby hijackable/rideable scooters & enterable building doors for HUD prompts
+    // Check nearby hijackable/rideable scooters, swan boats, invitable students & enterable doors
+    const gp = getGameplay ? getGameplay() : null;
     const prevNearby = nearbyScooter;
+    const prevBoat = nearbyBoat;
+    const prevNpc = nearbyNpc;
     const prevEntrance = nearbyEntrance;
-    nearbyScooter = !currentScooter && sandbox ? sandbox.findNearestScooter(pos.x, pos.z, 6.8) : null;
-    nearbyEntrance = worldQuery.findNearbyEntrance ? worldQuery.findNearbyEntrance(pos.x, pos.z) : null;
+    nearbyScooter = !currentScooter && !currentBoat && sandbox ? sandbox.findNearestScooter(pos.x, pos.z, 6.8) : null;
+    nearbyBoat = !currentScooter && !currentBoat && gp ? gp.findNearestBoat(pos.x, pos.z, 15.0) : null;
+    nearbyNpc = !currentScooter && !currentBoat && gp ? gp.findNearbyInvitableNpc(pos.x, pos.z, 4.6) : null;
+    nearbyEntrance = !currentBoat && worldQuery.findNearbyEntrance ? worldQuery.findNearbyEntrance(pos.x, pos.z) : null;
     uiTick += dt;
-    if (nearbyScooter !== prevNearby || nearbyEntrance !== prevEntrance || (currentScooter && uiTick > 0.12)) {
+    if (
+      nearbyScooter !== prevNearby ||
+      nearbyBoat !== prevBoat ||
+      nearbyNpc !== prevNpc ||
+      nearbyEntrance !== prevEntrance ||
+      ((currentScooter || currentBoat) && uiTick > 0.12)
+    ) {
       uiTick = 0;
       notifyState();
     }
 
-    // --- Branch A: Riding an E-Scooter ("小电驴飙车物理") ---
-    if (currentScooter) {
-      const maxFwd = keys.shift ? 36.0 : 21.0;
-      const accel = keys.shift ? 26.0 : 16.5;
+    // --- Branch 0: Sailing a Swan Boat on 藏龙湖! ---
+    if (currentBoat) {
+      const maxBoatSpd = keys.shift ? 18.0 : 11.5;
+      if (keys.w) scooterSpeed = Math.min(maxBoatSpd, scooterSpeed + 9.5 * dt);
+      else if (keys.s) scooterSpeed = Math.max(-5.0, scooterSpeed - 12.0 * dt);
+      else {
+        scooterSpeed *= Math.pow(0.35, dt);
+        if (Math.abs(scooterSpeed) < 0.1) scooterSpeed = 0;
+      }
+
+      const steerInput = (keys.a ? 1 : 0) - (keys.d ? 1 : 0);
+      scooterSteer += (steerInput - scooterSteer) * Math.min(1, dt * 6);
+      avatarYaw += scooterSteer * 1.45 * dt;
+      if (!dragging && Math.abs(scooterSpeed) > 0.4) {
+        const behindCamYaw = Math.atan2(-Math.sin(avatarYaw), -Math.cos(avatarYaw));
+        let cdiff = behindCamYaw - targetYaw;
+        while (cdiff > Math.PI) cdiff -= Math.PI * 2;
+        while (cdiff < -Math.PI) cdiff += Math.PI * 2;
+        targetYaw += cdiff * Math.min(1, dt * 2.2);
+      }
+
+      const vx = Math.sin(avatarYaw) * scooterSpeed;
+      const vz = Math.cos(avatarYaw) * scooterSpeed;
+      const nx = pos.x + vx * dt;
+      const nz = pos.z + vz * dt;
+      // Keep boat safely inside lake water!
+      if (worldQuery.isInsideWater && worldQuery.isInsideWater(nx, nz)) {
+        pos.x = nx;
+        pos.z = nz;
+      } else {
+        scooterSpeed *= -0.15;
+      }
+      pos.y = 0.42;
+      currentBoat.x = pos.x;
+      currentBoat.y = pos.y;
+      currentBoat.z = pos.z;
+      currentBoat.yaw = avatarYaw;
+      currentBoat.meshObj.root.position.copy(pos);
+      currentBoat.meshObj.root.rotation.y = avatarYaw;
+      currentBoat.meshObj.hullGroup.position.y = Math.sin(sec * 2.8) * 0.08;
+      currentBoat.meshObj.hullGroup.rotation.z = -scooterSteer * 0.11;
+      currentBoat.meshObj.wake.material.opacity = Math.min(0.65, Math.abs(scooterSpeed) * 0.06);
+      currentBoat.meshObj.wake.scale.setScalar(1.0 + Math.sin(sec * 8) * 0.18);
+      hero.setPose('sit', sec);
+    } else if (currentScooter) {
+      // --- Branch A: Riding an E-Scooter ("小电驴飙车物理") ---
+      const turboMul = turboUpgraded ? 1.30 : 1.0;
+      const maxFwd = (keys.shift ? 36.0 : 21.0) * turboMul;
+      const accel = (keys.shift ? 26.0 : 16.5) * turboMul;
 
       // Click-to-ride auto steering if user clicked a ground point
       if (clickTarget && !keys.w && !keys.s && !keys.a && !keys.d) {
@@ -801,6 +956,7 @@ export function createCampusExplorer({
             if (hits > 0) {
               sfx.playBonk();
               camShake = 0.24;
+              if (gp) gp.reportMischief(1, pos, sfx);
             }
           }
         }
@@ -826,8 +982,8 @@ export function createCampusExplorer({
     const shakeX = camShake > 0 ? (Math.random() - 0.5) * camShake * 0.65 : 0;
     const shakeY = camShake > 0 ? (Math.random() - 0.5) * camShake * 0.65 : 0;
 
-    if (thirdPerson || currentScooter) {
-      const camDist = currentScooter ? 6.8 + Math.min(2.6, Math.abs(scooterSpeed) * 0.08) : 5.4;
+    if (thirdPerson || currentScooter || currentBoat) {
+      const camDist = currentBoat ? 8.2 : currentScooter ? 6.8 + Math.min(2.6, Math.abs(scooterSpeed) * 0.08) : 5.4;
       const desiredX = pos.x - lookDirX * camDist + shakeX;
       const desiredZ = pos.z - lookDirZ * camDist;
       const desiredY = Math.max(pos.y + 1.35, pos.y + 2.35 - lookDirY * camDist * 0.72 + shakeY);
@@ -856,13 +1012,17 @@ export function createCampusExplorer({
     setVirtualKey,
     triggerPunch,
     triggerHorn,
+    triggerInviteBuddy,
     toggleRideOrHijack,
     tryEnterNearbyBuilding,
     setPaused,
+    applyOutfit: (outfit) => hero.applyOutfit(outfit),
+    setTurboUpgrade: (flag) => { turboUpgraded = Boolean(flag); },
     update,
     isActive: () => active,
     isThirdPerson: () => thirdPerson,
     isRiding: () => Boolean(currentScooter),
+    isSailing: () => Boolean(currentBoat),
     getPosition: () => pos,
     getYaw: () => yaw,
     getUnlockedIds: () => unlockedIds,

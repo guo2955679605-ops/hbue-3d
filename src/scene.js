@@ -1309,6 +1309,7 @@ export function buildCampusScene(scene, renderer) {
     canStandAt,
     getGroundY,
     findNearestSafeSpot,
+    isInsideWater,
     slabW: W,
     slabD: D,
     groundPlaneMesh: slabMesh,

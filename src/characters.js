@@ -125,6 +125,7 @@ export function createHumanCharacter(opts = {}) {
   const shoeMat = new THREE.MeshStandardMaterial({ color: shoeColor, roughness: 0.55 });
   const soleMat = new THREE.MeshStandardMaterial({ color: 0xe6e9ee, roughness: 0.8 });
   const bagMat = new THREE.MeshStandardMaterial({ color: bagColor, roughness: 0.72 });
+  const capMat = new THREE.MeshStandardMaterial({ color: isHero ? 0x16386b : topColor, roughness: 0.65 });
 
   // Ground soft contact shadow
   const shadow = new THREE.Mesh(
@@ -286,6 +287,8 @@ export function createHumanCharacter(opts = {}) {
   backHair.position.set(0, -0.01, -0.068);
   headGroup.add(backHair);
 
+  let capGroup = null;
+  let gradHatGroup = null;
   if (hairStyle === 2) {
     // High lively ponytail
     const tail = new THREE.Mesh(g('ponytail', () => new THREE.ConeGeometry(0.075, 0.30, 10)), hairMat);
@@ -300,8 +303,8 @@ export function createHumanCharacter(opts = {}) {
       headGroup.add(lock);
     }
   } else if (hairStyle === 4 || isHero) {
-    // Stylish trendy baseball cap (for Hero or sporty students!)
-    const capMat = new THREE.MeshStandardMaterial({ color: isHero ? 0x16386b : topColor, roughness: 0.65 });
+    // Stylish trendy baseball cap / security cap
+    capGroup = new THREE.Group();
     const dome = new THREE.Mesh(
       g('capDome', () => new THREE.SphereGeometry(0.172, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48)),
       capMat
@@ -310,7 +313,24 @@ export function createHumanCharacter(opts = {}) {
     const brim = new THREE.Mesh(g('capBrim', () => new THREE.CylinderGeometry(0.16, 0.17, 0.018, 14, 1, false, -Math.PI * 0.45, Math.PI * 0.9)), capMat);
     brim.position.set(0, 0.065, 0.085);
     brim.rotation.x = 0.08;
-    headGroup.add(dome, brim);
+    capGroup.add(dome, brim);
+    headGroup.add(capGroup);
+  }
+  if (isHero) {
+    // Graduation Mortarboard Cap with Golden Tassel (unlocked via Wardrobe!)
+    gradHatGroup = new THREE.Group();
+    const gMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.72 });
+    const gGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.6 });
+    const skull = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.09, 14), gMat);
+    skull.position.set(0, 0.12, 0);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.36), gMat);
+    board.position.set(0, 0.17, 0);
+    board.rotation.y = Math.PI / 4;
+    const tassel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.022, 0.16, 6), gGold);
+    tassel.position.set(0.17, 0.10, 0.04);
+    gradHatGroup.add(skull, board, tassel);
+    gradHatGroup.visible = false;
+    headGroup.add(gradHatGroup);
   }
 
   // --- Articulated Arms (Upper Arm + Elbow + Forearm + Hand) ---
@@ -416,6 +436,25 @@ export function createHumanCharacter(opts = {}) {
   dizzyGroup.visible = false;
   rig.add(dizzyGroup);
 
+  // Cute Colorful 3D Rain Umbrella (auto-pops up during Wuhan Rain weather!)
+  const umbrellaGroup = new THREE.Group();
+  const umbCols = [0x38bdf8, 0xf472b6, 0xfacc15, 0x34d399, 0xa78bfa, 0xf8fafc, 0xfb7185];
+  const umbColor = umbCols[Math.abs(topColor) % umbCols.length];
+  const umbPole = new THREE.Mesh(
+    g('umbPole', () => new THREE.CylinderGeometry(0.015, 0.015, 0.92, 6)),
+    g('umbPoleMat', () => new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 }))
+  );
+  umbPole.position.set(0.28, 1.56, 0.14);
+  const umbCanopy = new THREE.Mesh(
+    g('umbCanopy', () => new THREE.ConeGeometry(0.62, 0.24, 10)),
+    new THREE.MeshStandardMaterial({ color: umbColor, roughness: 0.55, side: THREE.DoubleSide })
+  );
+  umbCanopy.position.set(0.28, 2.02, 0.14);
+  umbCanopy.castShadow = true;
+  umbrellaGroup.add(umbPole, umbCanopy);
+  umbrellaGroup.visible = false;
+  rig.add(umbrellaGroup);
+
   // --- Unified Pose Animator ---
   function setPose(mode, phase = 0, punchProg = 0, punchSide = 1) {
     // Reset base transforms
@@ -496,7 +535,24 @@ export function createHumanCharacter(opts = {}) {
     }
   }
 
-  return { root, rig, torsoGroup, headGroup, dizzyGroup, setPose, shadow };
+  // Live Wardrobe Outfit Switcher for Hero!
+  function applyOutfit(outfit) {
+    if (!outfit) return;
+    topMat.color.setHex(outfit.top);
+    innerMat.color.setHex(outfit.inner);
+    pantsMat.color.setHex(outfit.pants);
+    shoeMat.color.setHex(outfit.shoe);
+    bagMat.color.setHex(outfit.bag);
+    capMat.color.setHex(outfit.cap);
+    if (capGroup) capGroup.visible = outfit.hat === 'cap';
+    if (gradHatGroup) gradHatGroup.visible = outfit.hat === 'grad';
+  }
+
+  function setUmbrella(flag) {
+    umbrellaGroup.visible = Boolean(flag);
+  }
+
+  return { root, rig, torsoGroup, headGroup, dizzyGroup, setPose, applyOutfit, setUmbrella, shadow };
 }
 
 // --- 2. Detailed 3D Campus Electric Scooter ("小电驴") Factory ---
@@ -660,12 +716,107 @@ export function createEScooter(colorHex = 0x2ea3dc, nightGlowList = null) {
   scShadow.position.y = 0.03;
   root.add(scShadow);
 
-  // Seat mount point for any rider (NPC or Hero)
+  // Seat mount point for driver + rear passenger mount for invited campus buddy!
   const seatMount = new THREE.Group();
-  seatMount.position.set(0, 0.20, -0.26);
+  seatMount.position.set(0, 0.20, -0.22);
   bodyTilt.add(seatMount);
 
-  return { root, bodyTilt, frontWheel, rearWheel, stemGroup, seatMount };
+  const passengerMount = new THREE.Group();
+  passengerMount.position.set(0, 0.22, -0.58);
+  bodyTilt.add(passengerMount);
+
+  return { root, bodyTilt, frontWheel, rearWheel, stemGroup, seatMount, passengerMount };
+}
+
+// --- 2b. Adorable Drivable 3D Swan Electric Boat for 藏龙湖! ---
+export function createSwanBoat(nightGlowList = null) {
+  const root = new THREE.Group();
+  const hullGroup = new THREE.Group();
+  root.add(hullGroup);
+
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfafcff, roughness: 0.28, metalness: 0.08 });
+  const beakMat = new THREE.MeshStandardMaterial({ color: 0xea6a2c, roughness: 0.45 });
+  const seatMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.65 });
+  const canopyMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.55, side: THREE.DoubleSide });
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0xdbe4ee, metalness: 0.75, roughness: 0.25 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
+
+  const hull = new THREE.Mesh(new THREE.SphereGeometry(1.35, 18, 12, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.65), whiteMat);
+  hull.scale.set(0.95, 0.72, 1.65);
+  hull.position.set(0, 0.65, 0);
+  hull.castShadow = true;
+  hullGroup.add(hull);
+
+  for (const s of [-1, 1]) {
+    const wing = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 10), whiteMat);
+    wing.scale.set(0.28, 0.72, 1.35);
+    wing.position.set(s * 1.15, 0.92, -0.15);
+    wing.rotation.z = -s * 0.18;
+    wing.castShadow = true;
+    hullGroup.add(wing);
+  }
+
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.34, 1.65, 10), whiteMat);
+  neck.position.set(0, 1.55, 1.72);
+  neck.rotation.x = 0.22;
+  neck.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), whiteMat);
+  head.position.set(0, 2.38, 1.92);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.45, 8), beakMat);
+  beak.rotation.x = Math.PI / 2;
+  beak.position.set(0, 2.32, 2.32);
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), eyeMat);
+    eye.position.set(s * 0.24, 2.44, 2.08);
+    hullGroup.add(eye);
+  }
+  hullGroup.add(neck, head, beak);
+
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, 0.75), seatMat);
+  bench.position.set(0, 0.62, -0.35);
+  const backrest = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.52, 0.16), seatMat);
+  backrest.position.set(0, 0.96, -0.68);
+  hullGroup.add(bench, backrest);
+
+  for (const sx of [-0.72, 0.72]) {
+    for (const sz of [-0.72, 0.55]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.72, 6), poleMat);
+      p.position.set(sx, 1.55, sz);
+      hullGroup.add(p);
+    }
+  }
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.08, 1.65), canopyMat);
+  roof.position.set(0, 2.42, -0.08);
+  roof.castShadow = true;
+  hullGroup.add(roof);
+
+  const lampMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3c4,
+    emissive: new THREE.Color(0xffbe55),
+    emissiveIntensity: 0.4,
+  });
+  if (nightGlowList) nightGlowList.push({ mat: lampMat, day: 0.2, sunset: 1.2, night: 2.8, white: 0.0 });
+  const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), lampMat);
+  lantern.position.set(0, 2.25, 0.72);
+  hullGroup.add(lantern);
+
+  const wake = new THREE.Mesh(
+    new THREE.RingGeometry(0.25, 0.85, 16),
+    new THREE.MeshBasicMaterial({ color: 0xe6f7ff, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false })
+  );
+  wake.rotation.x = -Math.PI / 2;
+  wake.position.set(0, 0.12, -2.35);
+  hullGroup.add(wake);
+
+  const driverMount = new THREE.Group();
+  driverMount.position.set(-0.36, 0.15, -0.32);
+  hullGroup.add(driverMount);
+
+  const buddyMount = new THREE.Group();
+  buddyMount.position.set(0.36, 0.15, -0.32);
+  hullGroup.add(buddyMount);
+
+  return { root, hullGroup, driverMount, buddyMount, wake };
 }
 
 // --- 3. Lightweight Web Audio Game SFX Synthesizer (Zero External Audio Files Needed) ---
@@ -756,5 +907,61 @@ export function createGameSFX() {
     });
   }
 
-  return { playSwing, playBonk, playHorn, playChime };
+  function playWhistle() {
+    const c = ensure();
+    if (!c) return;
+    const t = c.currentTime;
+    const osc = c.createOscillator();
+    const lfo = c.createOscillator();
+    const lfoGain = c.createGain();
+    const gain = c.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(2650, t);
+    lfo.frequency.value = 34;
+    lfoGain.gain.value = 180;
+    lfo.connect(lfoGain).connect(osc.frequency);
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(0.16, t + 0.04);
+    gain.gain.setValueAtTime(0.16, t + 0.34);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.44);
+    osc.connect(gain).connect(c.destination);
+    osc.start(t); lfo.start(t);
+    osc.stop(t + 0.46); lfo.stop(t + 0.46);
+  }
+
+  function playSwish() {
+    const c = ensure();
+    if (!c) return;
+    const t = c.currentTime;
+    const notes = [587.33, 783.99, 1046.5];
+    notes.forEach((f, i) => {
+      const o = c.createOscillator();
+      const g2 = c.createGain();
+      o.type = 'triangle';
+      o.frequency.value = f;
+      g2.gain.setValueAtTime(0.14, t + i * 0.05);
+      g2.gain.exponentialRampToValueAtTime(0.001, t + i * 0.05 + 0.24);
+      o.connect(g2).connect(c.destination);
+      o.start(t + i * 0.05);
+      o.stop(t + i * 0.05 + 0.26);
+    });
+  }
+
+  function playShutter() {
+    const c = ensure();
+    if (!c) return;
+    const t = c.currentTime;
+    const o = c.createOscillator();
+    const g2 = c.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(1200, t);
+    o.frequency.exponentialRampToValueAtTime(220, t + 0.045);
+    g2.gain.setValueAtTime(0.15, t);
+    g2.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    o.connect(g2).connect(c.destination);
+    o.start(t);
+    o.stop(t + 0.06);
+  }
+
+  return { playSwing, playBonk, playHorn, playChime, playWhistle, playSwish, playShutter };
 }

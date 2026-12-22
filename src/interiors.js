@@ -260,6 +260,11 @@ function buildDormInterior(scene, buildingName) {
       action: 'dorm_sleep',
     },
     {
+      id: 'wardrobe', x: 2.0, z: 1.5, radius: 2.0, color: 0xf472b6,
+      label: '👔 按 E 打开寝室衣柜换装 / 校园商店',
+      action: 'open_wardrobe',
+    },
+    {
       id: 'study_desk', x: -2.0, z: 1.5, radius: 2.0, color: 0xa78bfa,
       label: '💻 按 E 寝室电脑复习（学分 +1）',
       action: 'dorm_study',
@@ -641,24 +646,28 @@ function buildGymInterior(scene) {
     scene.add(pole, board, rim);
   }
 
-  // Basketball on court + sporty classmate
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), new THREE.MeshStandardMaterial({ color: 0xd96b27, roughness: 0.7 }));
-  ball.position.set(1.2, 0.22, -1.0);
+  // Live 3D Basketball for interactive parabolic shooting minigame!
+  const ball = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 16, 12),
+    new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.62 })
+  );
+  ball.position.set(0.6, 0.24, -1.0);
+  ball.castShadow = true;
   scene.add(ball);
 
   const playerNpc = createHumanCharacter({
     gender: 'male', hairStyle: 4, topColor: 0xd9483b, pantsColor: 0x1e293b, hasBag: false,
   });
-  playerNpc.root.position.set(-2.6, 0, -2.5);
+  playerNpc.root.position.set(-3.2, 0, -2.5);
   playerNpc.root.rotation.y = 0.7;
   playerNpc.setPose('idle', 0);
   scene.add(playerNpc.root);
 
   const interactables = [
     {
-      id: 'play_bball', x: 0, z: -1.5, radius: 2.5, color: 0xf97316,
-      label: '🏀 按 E 打一场校园篮球（体育学分 +2 · 活力满满）',
-      action: 'gym_play',
+      id: 'play_bball', x: 0, z: -1.5, radius: 2.6, color: 0xf97316,
+      label: '🏀 按 E 开启 30 秒 3D 蓄力投篮挑战赛！',
+      action: 'gym_minigame',
     },
     {
       id: 'exit', x: 0, z: D / 2 - 1.35, radius: 2.2, color: 0x22c55e,
@@ -676,6 +685,8 @@ function buildGymInterior(scene) {
     spawn: { x: 0, z: D / 2 - 2.6, yaw: Math.PI },
     interactables,
     npcs: [playerNpc],
+    gymBall: ball,
+    hoopPos: new THREE.Vector3(0, 3.02, -(D / 2 - 1.6) + 0.98),
   };
 }
 
@@ -731,12 +742,23 @@ function buildAdminHallInterior(scene, buildingName) {
 // =========================================================================
 // Main Standalone Interior Scene Controller (Zero-Lag Scene Swapping!)
 // =========================================================================
-export function createInteriorManager({ canvas, onTriggerAction, onPromptChange, onExit }) {
+export function createInteriorManager({ canvas, onTriggerAction, onPromptChange, onExit, onHoopsUpdate, onHoopsEnd }) {
   let active = false;
   let interiorScene = null;
   let interiorCamera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.15, 120);
   let roomData = null;
   let currentBuilding = null;
+
+  // 3D Basketball Shooting Minigame State
+  const hoops = {
+    playing: false,
+    timeLeft: 30,
+    score: 0,
+    streak: 0,
+    meter: 0.5,      // 0..1 oscillating power bar (0.38..0.62 = SWISH!)
+    meterDir: 1,
+    shot: null,      // { start, end, peakY, t, dur, isMake }
+  };
 
   // Player state inside room
   const pos = new THREE.Vector3(0, 0, 4);
@@ -797,6 +819,10 @@ export function createInteriorManager({ canvas, onTriggerAction, onPromptChange,
     if (k === 'shift') keys.shift = true;
     if (k === 'e' || e.code === 'Space') {
       if (e.code === 'Space') e.preventDefault();
+      if (hoops.playing) {
+        if (e.code === 'Space') shootBasketball();
+        return;
+      }
       if (activePrompt) {
         if (activePrompt.action === 'exit') leave();
         else if (onTriggerAction) onTriggerAction(activePrompt, currentBuilding);
@@ -849,8 +875,48 @@ export function createInteriorManager({ canvas, onTriggerAction, onPromptChange,
     document.body.classList.add('interior-mode');
   }
 
+  function startHoopsGame() {
+    if (!active || !roomData || !roomData.gymBall) return;
+    hoops.playing = true;
+    hoops.timeLeft = 30.0;
+    hoops.score = 0;
+    hoops.streak = 0;
+    hoops.meter = 0.2;
+    hoops.meterDir = 1;
+    hoops.shot = null;
+    // Position hero cleanly at free-throw / 3pt shooting spot facing North hoop
+    pos.set(0, 0, -1.6);
+    avatarYaw = Math.PI;
+    yaw = targetYaw = 0;
+    pitch = targetPitch = 0.08;
+    if (onPromptChange) onPromptChange(null);
+    if (onHoopsUpdate) onHoopsUpdate({ playing: true, timeLeft: 30, score: 0, streak: 0, meter: hoops.meter });
+  }
+
+  function stopHoopsGame(finish = false) {
+    if (!hoops.playing) return;
+    const finalScore = hoops.score;
+    hoops.playing = false;
+    hoops.shot = null;
+    if (onHoopsUpdate) onHoopsUpdate({ playing: false, timeLeft: 0, score: finalScore, streak: 0, meter: 0.5 });
+    if (finish && onHoopsEnd) onHoopsEnd(finalScore);
+  }
+
+  function shootBasketball() {
+    if (!hoops.playing || hoops.shot || !roomData || !roomData.hoopPos) return;
+    const err = Math.abs(hoops.meter - 0.5);
+    const isSwish = err <= 0.135; // Green sweet spot!
+    const hp = roomData.hoopPos;
+    const start = new THREE.Vector3(pos.x, 1.85, pos.z - 0.3);
+    const end = isSwish
+      ? new THREE.Vector3(hp.x, hp.y, hp.z)
+      : new THREE.Vector3(hp.x + (hoops.meter > 0.5 ? 0.65 : -0.65), hp.y + 0.25, hp.z - 0.35);
+    hoops.shot = { start, end, peakY: 4.85, t: 0, dur: 0.72, isSwish, scored: false };
+  }
+
   function leave() {
     if (!active) return;
+    if (hoops.playing) stopHoopsGame(false);
     active = false;
     activePrompt = null;
     keys.w = keys.a = keys.s = keys.d = false;
@@ -871,6 +937,68 @@ export function createInteriorManager({ canvas, onTriggerAction, onPromptChange,
 
   function updateAndRender(renderer, dt, sec) {
     if (!active || !interiorScene || !roomData) return;
+
+    // --- 3D Basketball Shooting Minigame Active Update ---
+    if (hoops.playing && roomData.gymBall) {
+      hoops.timeLeft -= dt;
+      // Oscillate power meter smoothly (slightly faster with hot streak!)
+      const spd = 1.15 + Math.min(0.65, hoops.streak * 0.12);
+      hoops.meter += hoops.meterDir * spd * dt;
+      if (hoops.meter >= 1) { hoops.meter = 1; hoops.meterDir = -1; }
+      if (hoops.meter <= 0) { hoops.meter = 0; hoops.meterDir = 1; }
+
+      if (hoops.shot) {
+        const sh = hoops.shot;
+        sh.t += dt / sh.dur;
+        if (sh.t < 1.0) {
+          const u = sh.t;
+          const bx = sh.start.x + (sh.end.x - sh.start.x) * u;
+          const bz = sh.start.z + (sh.end.z - sh.start.z) * u;
+          // True parabolic arc!
+          const baseH = sh.start.y + (sh.end.y - sh.start.y) * u;
+          const arc = 4 * u * (1 - u) * (sh.peakY - Math.max(sh.start.y, sh.end.y));
+          roomData.gymBall.position.set(bx, baseH + arc, bz);
+          roomData.gymBall.rotation.x -= dt * 10;
+        } else if (sh.t < 1.38) {
+          if (!sh.scored) {
+            sh.scored = true;
+            if (sh.isSwish) {
+              hoops.streak += 1;
+              hoops.score += hoops.streak >= 3 ? 3 : 2;
+              if (onHoopsUpdate) onHoopsUpdate({ playing: true, timeLeft: hoops.timeLeft, score: hoops.score, streak: hoops.streak, meter: hoops.meter, justScored: true });
+            } else {
+              hoops.streak = 0;
+            }
+          }
+          // Drop through net or bounce off rim!
+          const d = (sh.t - 1.0) / 0.38;
+          roomData.gymBall.position.set(
+            sh.end.x + (sh.isSwish ? 0 : (sh.end.x > 0 ? 1.1 : -1.1) * d),
+            Math.max(0.24, sh.end.y - d * d * 2.8),
+            sh.end.z + (sh.isSwish ? 0 : 1.4 * d)
+          );
+        } else {
+          hoops.shot = null;
+        }
+      } else {
+        // Hold ball in hero's hands bouncing slightly
+        roomData.gymBall.position.set(pos.x + 0.28, 1.35 + Math.sin(sec * 6) * 0.08, pos.z - 0.35);
+      }
+
+      hero.root.position.copy(pos);
+      hero.root.rotation.y = Math.PI;
+      hero.setPose('idle', sec, hoops.shot && hoops.shot.t < 0.35 ? hoops.shot.t * 2.8 : 0, 1);
+
+      if (onHoopsUpdate) onHoopsUpdate({ playing: true, timeLeft: Math.max(0, hoops.timeLeft), score: hoops.score, streak: hoops.streak, meter: hoops.meter });
+      if (hoops.timeLeft <= 0) {
+        stopHoopsGame(true);
+      }
+
+      interiorCamera.position.set(0, 2.55, 2.35);
+      interiorCamera.lookAt(0, 2.65, -7.2);
+      renderer.render(interiorScene, interiorCamera);
+      return;
+    }
 
     yaw += (targetYaw - yaw) * Math.min(1, dt * 14);
     pitch += (targetPitch - pitch) * Math.min(1, dt * 14);
@@ -949,8 +1077,13 @@ export function createInteriorManager({ canvas, onTriggerAction, onPromptChange,
     leave,
     setVirtualKey,
     triggerCurrentAction,
+    startHoopsGame,
+    stopHoopsGame,
+    shootBasketball,
+    applyOutfit: (outfit) => hero.applyOutfit(outfit),
     updateAndRender,
     isActive: () => active,
+    isHoopsPlaying: () => hoops.playing,
     getCurrentBuilding: () => currentBuilding,
   };
 }

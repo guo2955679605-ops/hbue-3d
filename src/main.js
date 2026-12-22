@@ -4,10 +4,12 @@ import { CAMPUS_DATA } from './campusData.js';
 import { buildCampusScene } from './scene.js';
 import { createCampusExplorer } from './explorer.js';
 import { createInteriorManager } from './interiors.js';
+import { createGameplaySystems, OUTFITS } from './gameplay.js';
+import { createWeatherAndFireworks } from './weather.js';
 
 // --- Renderer & Scene ---
 const canvas = document.getElementById('campus');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -164,13 +166,17 @@ function showToast(text) {
   toastTimer = setTimeout(() => checkinToastEl.classList.add('hidden'), 3600);
 }
 
-// --- Campus Life RPG Player Stats (Energy, Hunger, Credits, Campus Card ¥, Clock) ---
+// --- Campus Life RPG Player Stats (Energy, Hunger, Credits, Campus Card ¥, Clock, Inventory) ---
 const life = {
   energy: 100,
   hunger: 88,
   credits: 0,
   money: 100,
   minutes: 9 * 60, // 09:00
+  milkTeas: 1,     // Start with 1 complimentary 杨枝甘露 milk tea to invite a classmate!
+  turboBought: false,
+  ownedOutfits: new Set(['classic']),
+  currentOutfit: 'classic',
 };
 const barEnergyEl = document.getElementById('bar-energy');
 const barHungerEl = document.getElementById('bar-hunger');
@@ -311,10 +317,16 @@ function openCanteenOrderModal(winIdx, buildingName) {
       life.money -= item.price;
       life.hunger = Math.min(100, life.hunger + item.hunger);
       life.energy = Math.min(100, life.energy + item.energy);
+      if (winIdx === 3) life.milkTeas += 1;
       advanceTime(30);
       explorer.sfx.playChime();
       closeActivityModal();
-      showToast(`🍜 阿姨递来「${item.name}」：“多给你盛一勺！”（饱食 ${life.hunger} · 余额 ¥${life.money}）`);
+      unlockAchievement('foodie');
+      showToast(
+        winIdx === 3
+          ? `🧋 买到「${item.name}」！随身奶茶 +1（出门按 T 可请路人喝奶茶坐后座兜风！）`
+          : `🍜 阿姨递来「${item.name}」：“多给你盛一勺！”（饱食 ${life.hunger} · 余额 ¥${life.money}）`
+      );
     });
     grid.appendChild(btn);
   }
@@ -356,6 +368,103 @@ function openClassroomQuizModal(buildingName) {
   actModalEl.classList.remove('hidden');
 }
 
+// --- Wardrobe & Campus Shop Modal (Outfits + Graduation Gown + Security Disguise + Turbo + Milk Tea) ---
+function openWardrobeModal() {
+  actSubEl.textContent = `校园衣柜 & 商店 · 一卡通余额 ¥${life.money} · 随身奶茶 ${life.milkTeas} 杯`;
+  actTitleEl.textContent = '换装穿搭与校园好物';
+  actBodyEl.innerHTML = `<div class="menu-grid" id="wardrobe-grid"></div>`;
+  const grid = actBodyEl.querySelector('#wardrobe-grid');
+
+  for (const ofit of OUTFITS) {
+    const owned = life.ownedOutfits.has(ofit.id);
+    const wearing = life.currentOutfit === ofit.id;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'menu-item';
+    btn.innerHTML = `
+      <div class="menu-item-top">
+        <strong>${ofit.name}</strong>
+        <span class="outfit-chip ${wearing ? 'wearing' : ''}">${wearing ? '穿戴中' : owned ? '点击换装' : `¥${ofit.price}`}</span>
+      </div>
+      <span>${ofit.desc}</span>
+    `;
+    btn.addEventListener('click', () => {
+      if (!owned) {
+        if (life.money < ofit.price) {
+          showToast('💳 校园卡余额不足！去送两单外卖、上节课或行政楼领补贴吧！');
+          return;
+        }
+        life.money -= ofit.price;
+        life.ownedOutfits.add(ofit.id);
+      }
+      life.currentOutfit = ofit.id;
+      explorer.applyOutfit(ofit);
+      interior.applyOutfit(ofit);
+      gameplay.setGuardImmune(Boolean(ofit.immuneWanted));
+      renderLifeStats();
+      explorer.sfx.playChime();
+      openWardrobeModal();
+      showToast(`👔 已换上「${ofit.name}」！${ofit.immuneWanted ? '（已获得保卫处免疫特效！）' : ''}`);
+    });
+    grid.appendChild(btn);
+  }
+
+  // Bonus item 1: E-Scooter Turbo Lithium Battery Upgrade
+  const turboBtn = document.createElement('button');
+  turboBtn.type = 'button';
+  turboBtn.className = 'menu-item';
+  turboBtn.innerHTML = `
+    <div class="menu-item-top">
+      <strong>⚡ 小电驴涡轮锂电</strong>
+      <span class="outfit-chip ${life.turboBought ? 'wearing' : ''}">${life.turboBought ? '已升级' : '¥45'}</span>
+    </div>
+    <span>全校小电驴极速与加速 +30%，飙车送外卖神器！</span>
+  `;
+  turboBtn.addEventListener('click', () => {
+    if (life.turboBought) return;
+    if (life.money < 45) { showToast('💳 余额不足 ¥45！'); return; }
+    life.money -= 45;
+    life.turboBought = true;
+    explorer.setTurboUpgrade(true);
+    renderLifeStats();
+    explorer.sfx.playChime();
+    openWardrobeModal();
+    showToast('⚡ 小电驴涡轮锂电改装完成！按 Shift 体验极速飙车！');
+  });
+  grid.appendChild(turboBtn);
+
+  // Bonus item 2: Takeaway Milk Tea for recruiting buddy
+  const teaBtn = document.createElement('button');
+  teaBtn.type = 'button';
+  teaBtn.className = 'menu-item';
+  teaBtn.innerHTML = `
+    <div class="menu-item-top">
+      <strong>🧋 杨枝甘露奶茶</strong>
+      <span class="menu-price">¥8</span>
+    </div>
+    <span>现有 ${life.milkTeas} 杯 · 靠近路人按 T 送奶茶邀TA坐后座兜风！</span>
+  `;
+  teaBtn.addEventListener('click', () => {
+    if (life.money < 8) { showToast('💳 余额不足 ¥8！'); return; }
+    life.money -= 8;
+    life.milkTeas += 1;
+    renderLifeStats();
+    explorer.sfx.playChime();
+    openWardrobeModal();
+    showToast(`🧋 买好啦！随身奶茶 ${life.milkTeas} 杯，靠近任意同学按 T 邀TA同行！`);
+  });
+  grid.appendChild(teaBtn);
+
+  actModalEl.classList.remove('hidden');
+}
+
+// --- 3D Gym Basketball Minigame HUD ---
+const hoopsHudEl = document.getElementById('hoops-hud');
+const hoopsTimeEl = document.getElementById('hoops-time');
+const hoopsScoreEl = document.getElementById('hoops-score');
+const hoopsStreakEl = document.getElementById('hoops-streak');
+const hoopsNeedleEl = document.getElementById('hoops-needle');
+
 // --- Standalone 3D Interior Scene Manager (Dorm / Classroom / Canteen / Library / Gym / Admin) ---
 const interior = createInteriorManager({
   canvas,
@@ -368,20 +477,46 @@ const interior = createInteriorManager({
       enterPromptEl.classList.add('hidden');
     }
   },
+  onHoopsUpdate({ playing, timeLeft, score, streak, meter, justScored }) {
+    hoopsHudEl.classList.toggle('hidden', !playing);
+    if (!playing) return;
+    hoopsTimeEl.textContent = timeLeft.toFixed(1);
+    hoopsScoreEl.textContent = String(score);
+    hoopsStreakEl.textContent = streak >= 2 ? `🔥 ${streak} 连中！` : '';
+    hoopsNeedleEl.style.left = `${(meter * 100).toFixed(1)}%`;
+    if (justScored) {
+      explorer.sfx.playSwish();
+      showToast(streak >= 3 ? `🔥 超级手感 ${streak} 连中！+3 分！` : '🏀 空心唰网！+2 分！');
+    }
+  },
+  onHoopsEnd(finalScore) {
+    life.energy = Math.max(0, life.energy - 16);
+    life.hunger = Math.max(0, life.hunger - 14);
+    const earnedCredits = Math.max(1, Math.min(5, Math.floor(finalScore / 4) + 1));
+    const earnedMoney = finalScore * 2 + 10;
+    life.credits += earnedCredits;
+    life.money += earnedMoney;
+    advanceTime(45);
+    explorer.sfx.playChime();
+    if (finalScore >= 4) unlockAchievement('hoops');
+    if (life.credits >= 6) unlockAchievement('scholar');
+    showToast(`🏆 投篮挑战结束！最终得分 ${finalScore} 分 · 体育学分 +${earnedCredits} · 奖金 +¥${earnedMoney}！`);
+  },
   onTriggerAction(prompt, bInfo) {
     const bName = bInfo?.name || '校园大楼';
     if (prompt.action === 'dorm_sleep') {
       transitionCurtain('😴 在寝室美美睡了一觉，精力恢复满格...', () => {
         life.energy = 100;
         life.hunger = Math.max(20, life.hunger - 12);
-        life.minutes = 8 * 60; // Wake up refreshed at 08:00 next morning!
+        life.minutes = 8 * 60;
         renderLifeStats();
-        // Also switch campus lighting back to crisp morning daylight!
         document.querySelectorAll('.light-modes .tool-btn').forEach((b) => b.classList.toggle('active', b.dataset.light === '0'));
         setLightMode(0);
       });
       explorer.sfx.playChime();
-      showToast('☀️ 早上好！精力已恢复 100%，元气满满开启新一天！');
+      showToast('☀️ 早上好！精力已恢复 100%，出门可点击「⏰ 早八」冲刺上课！');
+    } else if (prompt.action === 'open_wardrobe') {
+      openWardrobeModal();
     } else if (prompt.action === 'dorm_study') {
       if (life.energy < 10) {
         showToast('😴 精力不足，快爬上床休息一会儿吧！');
@@ -420,17 +555,12 @@ const interior = createInteriorManager({
       advanceTime(20);
       explorer.sfx.playChime();
       showToast('📖 翻阅了馆藏《国富论》与金融经典，学分 +1！');
-    } else if (prompt.action === 'gym_play') {
-      if (life.energy < 18) {
-        showToast('🥵 体力不够打全场了，去宿舍睡一觉或食堂吃顿好的吧！');
+    } else if (prompt.action === 'gym_minigame') {
+      if (life.energy < 14) {
+        showToast('🥵 体力不够投篮啦，去宿舍睡一觉或食堂吃顿好的吧！');
         return;
       }
-      life.energy -= 18;
-      life.hunger -= 18;
-      life.credits += 2;
-      advanceTime(60);
-      explorer.sfx.playChime();
-      showToast('🏀 在室内体育馆酣畅打了一场篮球赛！体育学分 +2，好爽！');
+      interior.startHoopsGame();
     } else if (prompt.action === 'admin_stipend') {
       life.money += 50;
       advanceTime(20);
@@ -440,9 +570,153 @@ const interior = createInteriorManager({
   },
   onExit(bInfo) {
     closeActivityModal();
+    hoopsHudEl.classList.add('hidden');
     explorer.setPaused(false);
     showToast(`🌤️ 已走出 ${bInfo?.name || '校园建筑'}，回到藏龙岛校园`);
   },
+});
+
+document.getElementById('hoops-shoot').addEventListener('click', () => interior.shootBasketball());
+document.getElementById('hoops-quit').addEventListener('click', () => interior.stopHoopsGame(true));
+
+// --- Weather (Wuhan Rain / Snow + NPC Umbrellas) & 3D Fireworks + Campus Achievements ---
+const weatherIconEl = document.getElementById('weather-icon');
+const weatherSys = createWeatherAndFireworks(scene, {
+  sandbox,
+  onWeatherChange(mode) {
+    weatherIconEl.textContent = mode === 'rain' ? '🌧️' : mode === 'snow' ? '❄️' : '☀️';
+    const labels = {
+      clear: '☀️ 武汉放晴啦，藏龙岛阳光明媚！',
+      rain: '🌧️ 武汉梅雨细雨模式开启：全校同学已撑起花伞，聆听治愈雨声~',
+      snow: '❄️ 藏龙岛冬日初雪飘落，快去樱花大道和湖心亭拍雪景吧！',
+    };
+    showToast(labels[mode]);
+  },
+});
+
+const WEATHER_ORDER = ['clear', 'rain', 'snow'];
+function cycleWeather() {
+  const cur = weatherSys.getWeather();
+  const next = WEATHER_ORDER[(WEATHER_ORDER.indexOf(cur) + 1) % WEATHER_ORDER.length];
+  weatherSys.setWeather(next);
+}
+document.getElementById('weather-btn').addEventListener('click', cycleWeather);
+document.getElementById('fireworks-btn').addEventListener('click', () => {
+  if (interior.isActive()) exitBuildingWithFade();
+  weatherSys.triggerFireworksShow(15);
+  showToast('🎆 藏龙湖上空燃放 3D 璀璨烟花盛典！（切到🌙华灯夜景观赏更震撼！）');
+});
+
+const ACHIEVEMENTS = [
+  { id: 'foodie', name: '🍜 一粟堂干饭王', desc: '在校园食堂窗口成功刷卡点餐干饭' },
+  { id: 'scholar', name: '🎓 藏龙岛学霸', desc: '在教学楼上课或图书馆自习累计修满 6 学分' },
+  { id: 'rider', name: '🛵 藏龙岛车神', desc: '成功骑上/抢走小电驴或完成外卖/早八任务' },
+  { id: 'captain', name: '🦢 藏龙湖船长', desc: '登上白天鹅游船泛舟藏龙湖' },
+  { id: 'hoops', name: '🏀 体育馆神射手', desc: '在室内体育馆 3D 投篮赛中得分 ≥ 4 分' },
+  { id: 'photo', name: '📸 经院记忆收藏家', desc: '使用拍立得模式定格一张校园纪念照' },
+];
+const unlockedAch = new Set();
+
+function unlockAchievement(id) {
+  if (unlockedAch.has(id)) return;
+  const ach = ACHIEVEMENTS.find((a) => a.id === id);
+  if (!ach) return;
+  unlockedAch.add(id);
+  explorer.sfx.playChime();
+  weatherSys.triggerFireworksShow(10);
+  showToast(`🏆 解锁称号【${ach.name}】！藏龙湖上空为你绽放庆祝烟花 🎆`);
+}
+
+function openAchievementsModal() {
+  actSubEl.textContent = `已解锁 ${unlockedAch.size} / ${ACHIEVEMENTS.length} 个经院特色称号`;
+  actTitleEl.textContent = '🏆 藏龙岛成就称号与烟花盛典';
+  actBodyEl.innerHTML = `<div class="menu-grid" id="ach-grid"></div><button type="button" id="ach-fw-btn" class="bcard-btn primary" style="margin-top:6px">🎆 立即燃放藏龙湖 3D 烟花秀</button>`;
+  const grid = actBodyEl.querySelector('#ach-grid');
+  for (const a of ACHIEVEMENTS) {
+    const done = unlockedAch.has(a.id);
+    const card = document.createElement('div');
+    card.className = 'menu-item';
+    card.innerHTML = `
+      <div class="menu-item-top">
+        <strong>${a.name}</strong>
+        <span class="outfit-chip ${done ? 'wearing' : ''}">${done ? '已获得' : '未解锁'}</span>
+      </div>
+      <span>${a.desc}</span>
+    `;
+    grid.appendChild(card);
+  }
+  actBodyEl.querySelector('#ach-fw-btn').addEventListener('click', () => {
+    closeActivityModal();
+    if (interior.isActive()) exitBuildingWithFade();
+    weatherSys.triggerFireworksShow(16);
+    showToast('🎆 藏龙湖上空烟花盛典开启！推荐切到🌙夜景抬头观赏！');
+  });
+  actModalEl.classList.remove('hidden');
+}
+document.getElementById('btn-achieve').addEventListener('click', openAchievementsModal);
+
+// --- Wanted, Quests, Swan Boats & Milk-Tea Buddy Gameplay Systems ---
+const wantedBadgeEl = document.getElementById('wanted-badge');
+const wantedStarsEl = document.getElementById('wanted-stars');
+const wantedEvadeBarEl = document.getElementById('wanted-evade-bar');
+const questCardEl = document.getElementById('quest-card');
+const questTitleEl = document.getElementById('quest-title');
+const questTimeEl = document.getElementById('quest-time');
+const questDescEl = document.getElementById('quest-desc');
+const buddyPromptEl = document.getElementById('buddy-prompt');
+
+const gameplay = createGameplaySystems(scene, {
+  worldQuery,
+  sandbox,
+  nightGlowList: null,
+  onToast: showToast,
+  onWantedChange(level, evadeFrac) {
+    wantedBadgeEl.classList.toggle('hidden', level <= 0);
+    if (level > 0) {
+      wantedStarsEl.textContent = '★'.repeat(level) + '☆'.repeat(3 - level);
+      wantedEvadeBarEl.style.width = `${Math.round(evadeFrac * 100)}%`;
+    }
+  },
+  onQuestChange(q) {
+    if (!q) {
+      questCardEl.classList.add('hidden');
+      return;
+    }
+    questCardEl.classList.remove('hidden');
+    questTitleEl.textContent = q.title;
+    questTimeEl.textContent = `${Math.ceil(q.timeLeft)}s`;
+    questDescEl.textContent = q.desc;
+  },
+  onReward(addMoney, addCredits) {
+    life.money += addMoney;
+    life.credits += addCredits;
+    advanceTime(25);
+    unlockAchievement('rider');
+    if (life.credits >= 6) unlockAchievement('scholar');
+  },
+  onCaught() {
+    life.money = Math.max(0, life.money - 15);
+    renderLifeStats();
+    if (explorer.isRiding() || explorer.isSailing()) explorer.toggleRideOrHijack();
+    transitionCurtain('📋 被保卫处请去校训石前反思（罚抄校训 · 一卡通 -¥15）', () => {
+      explorer.teleportTo(-222, -378, -210, -295);
+    });
+    showToast('👮 保安大叔：“下回别在校园飙车整蛊啦！记住厚德博学经世济民！”');
+  },
+});
+
+document.getElementById('btn-quest-deliv').addEventListener('click', () => {
+  if (interior.isActive()) exitBuildingWithFade();
+  gameplay.startDeliveryQuest();
+});
+document.getElementById('btn-quest-rush').addEventListener('click', () => {
+  if (interior.isActive()) exitBuildingWithFade();
+  gameplay.startMorningRushQuest();
+});
+document.getElementById('btn-shop').addEventListener('click', openWardrobeModal);
+document.getElementById('quest-cancel').addEventListener('click', () => {
+  gameplay.cancelQuest();
+  showToast('已放弃当前校园任务');
 });
 
 function enterBuildingWithFade(bInfo) {
@@ -456,6 +730,9 @@ function enterBuildingWithFade(bInfo) {
     landmark: '校史与学生活动大厅',
   };
   const label = roomNames[bInfo.cat] || '建筑室内';
+  // Ducking into any building clears campus security wanted stars!
+  const escapedSecurity = gameplay.getWantedLevel() > 0;
+  if (escapedSecurity) gameplay.clearWanted(false);
   transitionCurtain(`${bInfo.icon || '🚪'} 正在进入 · ${bInfo.name}（${label}）`, () => {
     if (!explorer.isActive()) {
       explorer.enter(bInfo.x, bInfo.z, bInfo.cx, bInfo.cz);
@@ -463,6 +740,7 @@ function enterBuildingWithFade(bInfo) {
     explorer.setPaused(true);
     interiorTitleEl.textContent = `${bInfo.icon || '🏛️'} ${bInfo.name} · ${label}`;
     interior.enterBuilding(bInfo);
+    if (escapedSecurity) showToast('😎 溜进室内假装好学生，成功洗白保卫处通缉！');
   });
 }
 
@@ -485,9 +763,21 @@ const explorer = createCampusExplorer({
   checkins,
   sandbox,
   setStreetViewMode,
+  getGameplay: () => gameplay,
   onToast: showToast,
   onRequestEnterBuilding(entry) {
     enterBuildingWithFade(entry);
+  },
+  onInviteBuddy(npc) {
+    if (life.milkTeas <= 0) {
+      showToast('🧋 随身没有奶茶啦！点左上角「👔 衣柜」商店或去食堂 4 号窗买一杯吧！');
+      return;
+    }
+    life.milkTeas -= 1;
+    gameplay.recruitBuddy(npc);
+    explorer.sfx.playChime();
+    buddyPromptEl.classList.add('hidden');
+    showToast(`💖 同学接过杨枝甘露超开心：“走！我坐你小电驴后座/陪你坐天鹅船兜风！”（剩 ${life.milkTeas} 杯奶茶）`);
   },
   onModeChange(isStreet) {
     if (isStreet) {
@@ -499,7 +789,9 @@ const explorer = createCampusExplorer({
       checkinDrawerEl.classList.add('hidden');
       ridePromptEl.classList.add('hidden');
       enterPromptEl.classList.add('hidden');
+      buddyPromptEl.classList.add('hidden');
       speedBadgeEl.classList.add('hidden');
+      gameplay.clearWanted(false);
       const p = PRESETS[0];
       camera.position.set(...p.pos);
       controls.target.set(...p.target);
@@ -517,16 +809,31 @@ const explorer = createCampusExplorer({
       showToast(`✨ 打卡成功：${spot.name}（${doneCount} / ${total}）· 奖励 ¥15`);
     }
   },
-  onStateUpdate({ active: isAct, thirdPerson, riding, speedKmh, nearbyScooter, nearbyEntrance }) {
+  onStateUpdate({ active: isAct, thirdPerson, riding, sailing, speedKmh, nearbyScooter, nearbyBoat, nearbyNpc, nearbyEntrance }) {
     povLabelEl.textContent = thirdPerson ? '🧑‍🎓 第三人称角色' : '👁️ 第一人称街景';
     if (!isAct || interior.isActive()) return;
-    if (nearbyEntrance) {
+    if (nearbyEntrance && !sailing) {
       enterPromptEl.textContent = `${nearbyEntrance.icon} 按 E 进入 ${nearbyEntrance.name}（${nearbyEntrance.verb}）`;
       enterPromptEl.classList.remove('hidden');
     } else {
       enterPromptEl.classList.add('hidden');
     }
-    if (riding) {
+    if (nearbyNpc && !riding && !sailing && life.milkTeas > 0) {
+      buddyPromptEl.textContent = `🧋 按 T 请同学喝奶茶同行（剩 ${life.milkTeas} 杯）`;
+      buddyPromptEl.classList.remove('hidden');
+    } else {
+      buddyPromptEl.classList.add('hidden');
+    }
+    if (sailing) {
+      unlockAchievement('captain');
+      speedBadgeEl.classList.remove('hidden');
+      speedValEl.textContent = String(speedKmh || 0);
+      ridePromptEl.classList.add('hidden');
+      btnRideTxtEl.textContent = '登岸';
+      btnRideEl.classList.add('ready');
+      btnRideEl.classList.remove('hijack');
+    } else if (riding) {
+      unlockAchievement('rider');
       speedBadgeEl.classList.remove('hidden');
       speedValEl.textContent = String(speedKmh || 0);
       ridePromptEl.classList.add('hidden');
@@ -535,7 +842,14 @@ const explorer = createCampusExplorer({
       btnRideEl.classList.remove('hijack');
     } else {
       speedBadgeEl.classList.add('hidden');
-      if (nearbyScooter) {
+      if (nearbyBoat && !nearbyScooter) {
+        ridePromptEl.classList.remove('hidden');
+        ridePromptEl.classList.remove('hijack');
+        ridePromptEl.textContent = `🦢 按 F 登上白天鹅游船（${nearbyBoat.name}）`;
+        btnRideTxtEl.textContent = '开船';
+        btnRideEl.classList.add('ready');
+        btnRideEl.classList.remove('hijack');
+      } else if (nearbyScooter) {
         ridePromptEl.classList.remove('hidden');
         ridePromptEl.classList.toggle('hijack', nearbyScooter.isHijack);
         ridePromptEl.textContent = nearbyScooter.isHijack ? '⚡ 按 F 抢走小电驴！' : '🛵 按 F 骑上小电驴';
@@ -549,6 +863,104 @@ const explorer = createCampusExplorer({
       }
     }
   },
+});
+
+buddyPromptEl.addEventListener('click', () => explorer.triggerInviteBuddy());
+
+// --- Polaroid Watermarked Photo Mode (Shortcut P) ---
+const photoUiEl = document.getElementById('photo-ui');
+const polaroidModalEl = document.getElementById('polaroid-modal');
+const polaroidImgEl = document.getElementById('polaroid-img');
+const polaroidDlEl = document.getElementById('polaroid-download');
+let photoModeActive = false;
+let currentPhotoFilter = 'none';
+
+function togglePhotoMode(forceState = null) {
+  photoModeActive = forceState !== null ? forceState : !photoModeActive;
+  document.body.classList.toggle('photo-mode', photoModeActive);
+  photoUiEl.classList.toggle('hidden', !photoModeActive);
+  if (!photoModeActive) {
+    document.body.classList.remove('photo-filter-sakura', 'photo-filter-film', 'photo-filter-cinema');
+  }
+}
+
+document.getElementById('photo-btn').addEventListener('click', () => togglePhotoMode(true));
+document.getElementById('photo-exit').addEventListener('click', () => togglePhotoMode(false));
+
+document.querySelectorAll('.pfilter[data-filter]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.pfilter[data-filter]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentPhotoFilter = btn.dataset.filter;
+    document.body.classList.remove('photo-filter-sakura', 'photo-filter-film', 'photo-filter-cinema');
+    if (currentPhotoFilter !== 'none') {
+      document.body.classList.add(`photo-filter-${currentPhotoFilter}`);
+    }
+  });
+});
+
+document.getElementById('photo-snap').addEventListener('click', () => {
+  explorer.sfx.playShutter();
+  // Ensure fresh render frame before compositing Polaroid print
+  if (interior.isActive()) interior.updateAndRender(renderer, 0, performance.now() * 0.001);
+  else renderer.render(scene, camera);
+
+  const srcW = canvas.width;
+  const srcH = canvas.height;
+  const pad = Math.round(Math.min(srcW, srcH) * 0.045);
+  const foot = Math.round(Math.min(srcW, srcH) * 0.16);
+  const out = document.createElement('canvas');
+  out.width = srcW + pad * 2;
+  out.height = srcH + pad + foot;
+  const ctx = out.getContext('2d');
+
+  // Crisp Polaroid paper background
+  ctx.fillStyle = '#fcfbf8';
+  ctx.fillRect(0, 0, out.width, out.height);
+
+  // Apply chosen photographic filter on canvas export
+  const filterMap = {
+    none: 'none',
+    sakura: 'saturate(1.18) brightness(1.06) hue-rotate(-8deg)',
+    film: 'sepia(0.28) contrast(1.08) saturate(1.15)',
+    cinema: 'contrast(1.12) saturate(0.92) hue-rotate(8deg) brightness(0.96)',
+  };
+  ctx.filter = filterMap[currentPhotoFilter] || 'none';
+  ctx.drawImage(canvas, pad, pad, srcW, srcH);
+  ctx.filter = 'none';
+
+  // Watermark caption on bottom Polaroid strip
+  const locText = interior.isActive()
+    ? (interior.getCurrentBuilding()?.name || '室内打卡')
+    : explorer.isSailing()
+      ? '藏龙湖 · 白天鹅游船'
+      : explorer.isActive()
+        ? (minimapLocEl.textContent || '藏龙岛漫游')
+        : '藏龙岛校区 · 全景鸟瞰';
+
+  ctx.fillStyle = '#1b4b8a';
+  ctx.font = `bold ${Math.round(foot * 0.30)}px "Songti SC", "STSong", "Microsoft YaHei", serif`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('湖北经济学院 · 藏龙岛校区', pad + 6, pad + srcH + foot * 0.40);
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = `${Math.round(foot * 0.21)}px "Microsoft YaHei", sans-serif`;
+  ctx.fillText(`📍 ${locText}   ·   厚德 · 博学 · 经世 · 济民`, pad + 6, pad + srcH + foot * 0.74);
+
+  const dataUrl = out.toDataURL('image/png');
+  polaroidImgEl.src = dataUrl;
+  polaroidDlEl.href = dataUrl;
+  polaroidModalEl.classList.remove('hidden');
+  unlockAchievement('photo');
+});
+
+document.getElementById('polaroid-close').addEventListener('click', () => {
+  polaroidModalEl.classList.add('hidden');
+  togglePhotoMode(false);
+});
+document.getElementById('polaroid-backdrop').addEventListener('click', () => {
+  polaroidModalEl.classList.add('hidden');
 });
 
 // Wire action buttons (Punch, Hijack/Ride, Horn, Enter Building / Interior Action)
@@ -607,7 +1019,7 @@ document.querySelectorAll('.sdock-spot').forEach((btn) => {
     if (btn.dataset.door) {
       // Teleport right outside an iconic Dorm / Canteen / Teaching Hall / Library entrance door!
       const cat = btn.dataset.door;
-      const preferred = { dorm: '桔', canteen: '一粟堂', teaching: '逸夫教学楼', library: '图书馆' }[cat];
+      const preferred = { dorm: '桔', canteen: '一粟堂', teaching: '逸夫教学楼', library: '图书馆', stadium: '室内体育馆' }[cat];
       const list = worldQuery.buildingEntrances || [];
       const hit =
         list.find((e) => e.cat === cat && preferred && e.name.includes(preferred)) ||
@@ -616,6 +1028,11 @@ document.querySelectorAll('.sdock-spot').forEach((btn) => {
         explorer.teleportTo(hit.x, hit.z, hit.cx, hit.cz);
         showToast(`${hit.icon} 已抵达 ${hit.name} 门口，按 E 进入室内！`);
       }
+      return;
+    }
+    if (btn.dataset.spot === 'boat_dock') {
+      explorer.teleportTo(68, 80, 68, 96);
+      showToast('🦢 已抵达藏龙湖游船码头！按 F 登上白天鹅游船泛舟湖面！');
       return;
     }
     const sp = explorer.spots.find((s) => s.id === btn.dataset.spot);
@@ -1131,13 +1548,22 @@ window.addEventListener('keydown', (e) => {
     toggleLabels();
   } else if (e.key === 'm' || e.key === 'M') {
     toggleBgm();
+  } else if (e.key === 'p' || e.key === 'P') {
+    togglePhotoMode();
+  } else if (e.key === 'r' || e.key === 'R') {
+    cycleWeather();
   } else if (e.key === 'h' || e.key === 'H') {
     document.body.classList.toggle('hide');
   } else if (e.key === 'Escape') {
-    if (!actModalEl.classList.contains('hidden')) {
+    if (!polaroidModalEl.classList.contains('hidden')) {
+      polaroidModalEl.classList.add('hidden');
+    } else if (photoModeActive) {
+      togglePhotoMode(false);
+    } else if (!actModalEl.classList.contains('hidden')) {
       closeActivityModal();
     } else if (interior.isActive()) {
-      exitBuildingWithFade();
+      if (interior.isHoopsPlaying()) interior.stopHoopsGame(false);
+      else exitBuildingWithFade();
     } else if (!checkinDrawerEl.classList.contains('hidden')) {
       checkinDrawerEl.classList.add('hidden');
     } else if (!infoModal.classList.contains('hidden')) {
@@ -1186,6 +1612,14 @@ function animate(now) {
   }
 
   updateScene(now, camera);
+  gameplay.update(dt, now * 0.001, {
+    isStreetView: explorer.isActive(),
+    isInterior: interior.isActive(),
+    playerPos: explorer.getPosition(),
+    playerYaw: explorer.getYaw(),
+    sfx: explorer.sfx,
+  });
+  weatherSys.update(dt, now * 0.001, camera, explorer.isActive());
   renderer.render(scene, camera);
   updatePins();
   updateHUD();

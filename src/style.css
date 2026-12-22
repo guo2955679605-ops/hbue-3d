@@ -1428,7 +1428,7 @@ body.hide .street-hud {
   top: 138px;
   left: 20px;
   z-index: 23;
-  width: 224px;
+  width: 248px;
   padding: 10px 12px;
   border-radius: 14px;
   background: var(--surface-strong);
@@ -1636,4 +1636,334 @@ body.interior-mode #bubble-overlay {
   background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent);
+}
+
+/* =========================================================
+   Wanted Stars, Quests, Wardrobe, Buddy, Hoops & Polaroid UI
+   ========================================================= */
+.lstat-btns {
+  display: flex;
+  gap: 5px;
+  padding-top: 4px;
+}
+.mini-pill {
+  flex: 1;
+  appearance: none;
+  border: 1px solid rgba(100, 116, 139, 0.22);
+  background: rgba(100, 116, 139, 0.07);
+  color: var(--ink);
+  padding: 5px 4px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.mini-pill:hover {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+/* Wanted Security Chase Badge */
+.wanted-badge {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 99px;
+  background: linear-gradient(135deg, rgba(185, 28, 28, 0.94), rgba(29, 78, 216, 0.92));
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 10px 28px rgba(185, 28, 28, 0.45);
+  animation: sirenFlash 0.9s ease-in-out infinite;
+}
+.wanted-badge.hidden { display: none; }
+.wanted-badge strong { color: #fde047; letter-spacing: 2px; font-size: 15px; }
+.wanted-evade {
+  width: 48px;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.28);
+  overflow: hidden;
+}
+.wanted-evade i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: #4ade80;
+  transition: width 0.2s linear;
+}
+@keyframes sirenFlash {
+  0%, 100% { box-shadow: 0 8px 26px rgba(220, 38, 38, 0.55); }
+  50% { box-shadow: 0 8px 26px rgba(37, 99, 235, 0.65); }
+}
+
+/* Active Quest Card */
+.quest-card {
+  position: fixed;
+  top: 264px;
+  left: 20px;
+  z-index: 23;
+  width: 248px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(254, 243, 199, 0.95), rgba(255, 251, 235, 0.92));
+  border: 1.5px solid #f59e0b;
+  box-shadow: 0 10px 26px rgba(217, 119, 6, 0.22);
+  pointer-events: auto;
+  color: #451a03;
+}
+.quest-card.hidden { display: none; }
+.quest-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.quest-time {
+  background: #d97706;
+  color: #ffffff;
+  padding: 2px 7px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.quest-card p {
+  font-size: 11px;
+  line-height: 1.45;
+  margin-top: 5px;
+  color: #78350f;
+}
+.quest-cancel {
+  margin-top: 7px;
+  border: none;
+  background: rgba(180, 83, 9, 0.14);
+  color: #92400e;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+/* Milk-Tea Buddy Prompt */
+.buddy-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: 186px;
+  transform: translateX(-50%);
+  z-index: 29;
+  pointer-events: auto;
+  appearance: none;
+  padding: 9px 18px;
+  border-radius: 99px;
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  background: linear-gradient(135deg, #ec4899 0%, #f472b6 100%);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 10px 24px rgba(236, 72, 153, 0.38);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.buddy-prompt.hidden { display: none; }
+
+/* 3D Gym Basketball Hoops HUD */
+.hoops-hud {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  z-index: 34;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--surface-strong);
+  backdrop-filter: blur(18px);
+  border: 1.5px solid #f97316;
+  box-shadow: 0 16px 40px rgba(234, 88, 12, 0.28);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hoops-hud.hidden { display: none; }
+.hoops-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.hoops-streak {
+  color: #ea580c;
+  font-weight: 700;
+  font-size: 12.5px;
+}
+.hoops-meter {
+  position: relative;
+  height: 18px;
+  border-radius: 99px;
+  background: rgba(100, 116, 139, 0.22);
+  overflow: hidden;
+  border: 1px solid rgba(100, 116, 139, 0.25);
+}
+.hoops-sweet {
+  position: absolute;
+  left: 36.5%;
+  width: 27%;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, #22c55e, #4ade80, #22c55e);
+}
+.hoops-needle {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 3px;
+  background: #ffffff;
+  border: 1.5px solid #0f172a;
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.45);
+}
+.hoops-btns {
+  display: flex;
+  gap: 8px;
+}
+
+/* Polaroid Camera Mode */
+body.photo-mode header,
+body.photo-mode .tools,
+body.photo-mode .rail,
+body.photo-mode .presets,
+body.photo-mode .scale,
+body.photo-mode .bcard,
+body.photo-mode .street-hud,
+body.photo-mode #overlay,
+body.photo-mode #bubble-overlay,
+body.photo-mode footer {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+body.photo-filter-sakura #campus { filter: saturate(1.18) brightness(1.06) hue-rotate(-8deg); }
+body.photo-filter-film #campus { filter: sepia(0.28) contrast(1.08) saturate(1.15); }
+body.photo-filter-cinema #campus { filter: contrast(1.12) saturate(0.92) hue-rotate(8deg) brightness(0.96); }
+
+.photo-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+.photo-ui.hidden { display: none; }
+.photo-frame {
+  position: absolute;
+  inset: 28px 28px 92px;
+  border: 1px dashed rgba(255, 255, 255, 0.45);
+  border-radius: 14px;
+}
+.pf-mark {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  letter-spacing: 0.08em;
+}
+.photo-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 99px;
+  background: rgba(15, 23, 42, 0.82);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+.pfilter {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #e2e8f0;
+  padding: 7px 12px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.pfilter.active,
+.pfilter:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+.photo-snap {
+  appearance: none;
+  border: none;
+  background: linear-gradient(135deg, #2563eb, #38bdf8);
+  color: #ffffff;
+  padding: 8px 18px;
+  border-radius: 99px;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.polaroid-dialog {
+  position: relative;
+  z-index: 2;
+  background: #ffffff;
+  padding: 16px;
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42);
+  max-width: min(92vw, 520px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.polaroid-dialog img {
+  width: 100%;
+  border-radius: 8px;
+  display: block;
+}
+.polaroid-actions {
+  display: flex;
+  gap: 10px;
+}
+.polaroid-actions a {
+  text-decoration: none;
+  text-align: center;
+}
+
+.outfit-chip {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(37, 99, 235, 0.14);
+  color: var(--accent);
+}
+.outfit-chip.wearing {
+  background: #10b981;
+  color: #ffffff;
 }
